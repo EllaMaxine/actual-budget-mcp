@@ -6,7 +6,7 @@ export const name = "actual_set_transaction_category";
 export const description =
   "Change the category of one or several transactions (ids from actual_transactions). " +
   "The first call only previews: it lists each transaction with its category before and after, and a confirm token; " +
-  "call again with the same arguments and confirm to apply. All or nothing: an id that cannot take a category stops the whole call. " +
+  "call again with the same arguments and confirm to apply. Every id is checked first: if one cannot take a category, nothing changes. " +
   "The answer keeps each previous category, so the change can be undone with this tool.";
 export const inputSchema = {
   transactions: z.array(z.string()).min(1).max(100).describe("Transaction ids (for a split, the ids of its parts)."),
@@ -51,16 +51,25 @@ export async function run(api, args) {
   });
   if (stop) return stop;
 
-  for (const t of change) await api.updateTransaction(t.id, { category: to });
+  // Actual has no batch update in its API: one by one. If one fails, the answer still says which changed, so nothing is lost track of.
+  let error = null;
+  for (const t of change) {
+    try {
+      await api.updateTransaction(t.id, { category: to });
+    } catch (e) {
+      error = e;
+      break;
+    }
+  }
   const now = await transactionsById(api, change.map((t) => t.id));
   const failed = now.filter((t) => (t.category ?? null) !== to).map((t) => t.id);
   const before = new Map(change.map((t) => [t.id, t]));
   return {
-    status: failed.length ? "partly_written" : "written",
+    status: !failed.length ? "written" : failed.length === now.length ? "not_written" : "partly_written",
     currency,
     category: category?.name ?? null,
     category_id: to,
-    changed: now.map((t) => ({ ...describe(t, n, money), category_before: n.category.get(before.get(t.id).category) ?? null, category_before_id: before.get(t.id).category ?? null })),
-    ...(failed.length ? { not_changed: failed, warning: "Actual kept the old category on these; check them in Actual." } : {}),
+    changed: now.filter((t) => !failed.includes(t.id)).map((t) => ({ ...describe(t, n, money), category_before: n.category.get(before.get(t.id).category) ?? null, category_before_id: before.get(t.id).category ?? null })),
+    ...(failed.length ? { not_changed: failed, warning: `Actual kept the old category on these${error ? ` (${error.message})` : ""}; check them in Actual.` } : {}),
   };
 }

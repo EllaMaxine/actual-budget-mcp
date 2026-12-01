@@ -52,11 +52,12 @@ export async function run(api, args, today = new Date()) {
   const id = randomUUID();
   const tx = { id, date, amount, category: category?.id ?? null, notes, ...(payee ? { payee: payee.id } : newPayee ? { payee_name: newPayee } : {}) };
   await api.addTransactions(account.id, [tx], { runTransfers: true, learnCategories: false });
-  const stored = await readBack(api, account.id, date, id);
-  if (!stored) throw new Error(`Actual accepted the transaction but it is not in "${account.name}" on ${date}; check the account in Actual.`);
+  const stored = await readBack(api, id);
+  if (!stored) return { status: "unknown", currency, id, warning: `Actual accepted the transaction but cannot find it by its id; check "${account.name}" in Actual before adding it again.` };
   const after = newPayee ? await names(api) : n;
   const changedByRules = ["category", "notes", "date", "amount"].filter((f) => (stored[f] ?? null) !== (tx[f] ?? null));
   if (payee && stored.payee !== payee.id) changedByRules.push("payee");
+  if (stored.account !== account.id) changedByRules.push("account");
   return {
     status: "written",
     currency,
