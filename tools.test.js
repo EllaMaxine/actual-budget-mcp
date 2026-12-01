@@ -88,6 +88,15 @@ test("money: an explicit symbol position wins, no space unless asked", async () 
   assert.equal(usd.money(-123456).text, "-$1,234.56");
 });
 
+test("money: without preferences, Actual's own defaults for the currency", async () => {
+  const eur = { "flags.currency": "true", defaultCurrencyCode: "EUR" };
+  assert.equal((await moneyFormat(stub(eur))).money(-123456).text, "-1.234,56€");
+  assert.equal((await moneyFormat(stub({ ...eur, numberFormat: "comma-dot" }))).money(-4210).text, "-42.10€");
+  assert.equal((await moneyFormat(stub({ "flags.currency": "true", defaultCurrencyCode: "CHF" }))).money(-123456).text, "-CHF1’234.56");
+  const unknown = await moneyFormat(stub({ "flags.currency": "true", defaultCurrencyCode: "XYZ" }));
+  assert.deepEqual([unknown.currency, unknown.money(-4210).text], [null, "-42.10"]);
+});
+
 test("money: plain numbers when the currency feature is off or no currency is set", async () => {
   for (const [prefs, text] of [[{ ...EUR, "flags.currency": "false" }, "-1.234,56"], [{ numberFormat: "space-comma" }, "-1 234,56"], [{}, "-1,234.56"], [null, "-1,234.56"]]) {
     const { currency, money } = await moneyFormat(stub(prefs));
@@ -184,6 +193,12 @@ test("transactions: an unknown name says which tool lists them", async () => {
   await assert.rejects(transactions.run(stub(), { category: "Nope" }, today), { message: /actual_categories/ });
 });
 
+test("transactions: a name two categories share asks for an id", async () => {
+  const twice = stub(EUR, { getCategories: async () => [{ id: "c1", name: "Fun" }, { id: "c2", name: "fun" }] });
+  await assert.rejects(transactions.run(twice, { category: "FUN" }, today), { message: 'More than one category is named "FUN" (ids c1, c2); pass one id.' });
+  assert.deepEqual((await transactions.run(twice, { category: "c2" }, today)).transactions.map((t) => t.id), ["t3b"]);
+});
+
 // --- budget month
 
 test("budget month: this month by default, totals, zero categories left out", async () => {
@@ -191,6 +206,8 @@ test("budget month: this month by default, totals, zero categories left out", as
   const r = await budgetMonth.run(api, {}, today);
   assert.deepEqual(api.calls.getBudgetMonth, ["2026-12"]);
   assert.equal(r.month, "2026-12");
+  assert.equal(r.budget_type, "envelope");
+  assert.deepEqual(r.totals.budgeted, { cents: 45000, text: "450,00 €" });
   assert.deepEqual(r.totals.to_budget, { cents: 205000, text: "2.050,00 €" });
   assert.equal(r.totals.spent.text, "-129,10 €");
   assert.equal(r.zero_categories_left_out, 1);
@@ -208,6 +225,14 @@ test("budget month: the month asked for; a library error passes through", async 
   assert.deepEqual(api.calls.getBudgetMonth, ["2026-01"]);
   const bad = stub(EUR, { getBudgetMonth: async (m) => { throw new Error(`No budget exists for month: ${m}`); } });
   await assert.rejects(budgetMonth.run(bad, { month: "1999-01" }, today), { message: "No budget exists for month: 1999-01" });
+});
+
+test("budget month: a tracking budget keeps its total budgeted as is and has no to_budget", async () => {
+  const r = await budgetMonth.run(stub({ ...EUR, budgetType: "tracking" }, { getBudgetMonth: async (month) => ({
+    month, totalIncome: 0, totalBudgeted: 45000, totalSpent: 0, totalBalance: 45000, toBudget: 0, categoryGroups: [] }) }), {}, today);
+  assert.equal(r.budget_type, "tracking");
+  assert.deepEqual(Object.keys(r.totals), ["income", "budgeted", "spent", "balance"]);
+  assert.equal(r.totals.budgeted.cents, 45000);
 });
 
 // --- categories and payees

@@ -9,18 +9,18 @@ Small tools for a model in a chat. Each answer is small by default and says when
 lists answer `total`, `offset`, `returned` and `next_offset` (null on the last page; otherwise call again with `offset` set to it).
 
 Amounts come as `{"cents": -4210, "text": "-42,10 €"}`: exact integer cents (spending negative) and the text the budget would show,
-in its currency, number format and symbol position (Actual › Settings › Formatting/Currency). Answers carry `currency` (`"EUR"`),
+in its currency, number format, symbol position and spacing as set in Actual (always two decimals). Answers carry `currency` (`"EUR"`),
 or `null` with plain numbers when Actual's currency feature is off or no currency is set. IDs are resolved to names, with the IDs kept alongside.
 
 | Tool | Parameters (all optional) | Answers |
 |---|---|---|
 | `actual_accounts` | `include_closed` (default false) | accounts with today's balance, `offbudget`, `closed`; `totals` of open accounts on and off budget; `closed_not_shown` |
 | `actual_transactions` | `start_date`, `end_date` (YYYY-MM-DD; default all history up to today), `account`, `payee`, `category` (id or exact name, any case), `min_amount`, `max_amount` (signed cents: `max_amount: -5000` is "spent 50 or more"), `text` (in notes, payee or imported payee), `limit` (default 20, at most 100), `offset` | newest first; a split shows as its parts with `split_of`; transfers name `transfer_account` |
-| `actual_budget_month` | `month` (YYYY-MM, default this month) | per group and category: `budgeted`, `spent`, `balance` (income: `received`); `totals` (income, budgeted, spent, balance, to_budget); categories that are all zero are left out and counted in `zero_categories_left_out` |
+| `actual_budget_month` | `month` (YYYY-MM, default this month) | per group and category: `budgeted`, `spent`, `balance` (income: `received`); `budget_type`; `totals` (income, budgeted, spent, balance, and to_budget for an envelope budget); categories that are all zero are left out and counted in `zero_categories_left_out` |
 | `actual_categories` | `name` (part of the category or group name), `limit` (default 50), `offset` | categories with group, income and hidden |
 | `actual_payees` | `name` (part of the name), `limit` (default 50), `offset` | payees by name; transfer payees name their account |
 
-An unknown account, payee or category name answers `isError` and names the tool that lists them.
+An unknown account, payee or category name answers `isError` and names the tool that lists them; a name shared by several asks for an id.
 
 ### `actual_snapshot`
 

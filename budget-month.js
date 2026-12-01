@@ -3,7 +3,8 @@ import { day, moneyFormat } from "./common.js";
 
 export const name = "actual_budget_month";
 export const description =
-  "One month of the budget: per category budgeted, spent and balance (income categories: received), grouped, with the month's totals. " +
+  "One month of the budget: per category budgeted, spent and balance (income categories: received), grouped, with the month's totals " +
+  "(to_budget only for an envelope budget). " +
   "Categories with nothing budgeted, spent or left are left out (zero_categories_left_out counts them). " +
   "Amounts: cents (integer, spending negative) and text in the budget's currency.";
 export const inputSchema = {
@@ -14,7 +15,8 @@ const FIELDS = ["budgeted", "spent", "received", "balance"];
 
 export async function run(api, { month } = {}, today = new Date()) {
   month ??= day(today).slice(0, 7);
-  const { currency, money } = await moneyFormat(api);
+  const { currency, money, prefs } = await moneyFormat(api);
+  const tracking = prefs.budgetType === "tracking"; // as Actual decides it; anything else is an envelope budget
   const m = await api.getBudgetMonth(month);
   const amounts = (row) => Object.fromEntries(FIELDS.filter((f) => typeof row[f] === "number").map((f) => [f, money(row[f])]));
   let left = 0;
@@ -29,13 +31,14 @@ export async function run(api, { month } = {}, today = new Date()) {
   }
   return {
     month: m.month,
+    budget_type: tracking ? "tracking" : "envelope",
     currency,
     totals: {
       income: money(m.totalIncome),
-      budgeted: money(m.totalBudgeted),
+      budgeted: money(tracking ? m.totalBudgeted : 0 - m.totalBudgeted), // an envelope budget keeps this total negated
       spent: money(m.totalSpent),
       balance: money(m.totalBalance),
-      to_budget: money(m.toBudget),
+      ...(tracking ? {} : { to_budget: money(m.toBudget) }),
     },
     groups,
     zero_categories_left_out: left,
