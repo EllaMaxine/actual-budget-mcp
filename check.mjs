@@ -4,7 +4,8 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
-const p = spawn("node", [fileURLToPath(new URL("./index.js", import.meta.url))], { stdio: ["pipe", "pipe", "inherit"], env: process.env });
+// Always read-only: the check runs against the person's real budget and must not be able to write to it.
+const p = spawn("node", [fileURLToPath(new URL("./index.js", import.meta.url))], { stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, ACTUAL_READ_ONLY: "1" } });
 let allJson = true;
 const waiting = new Map();
 createInterface({ input: p.stdout }).on("line", (l) => {
@@ -20,7 +21,10 @@ const call = (id, method, params) => new Promise((res) => { waiting.set(id, res)
 await call(1, "initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "check", version: "0" } });
 send({ jsonrpc: "2.0", method: "notifications/initialized" });
 
-let nextId = 2;
+const listed = (await call(2, "tools/list", {})).result?.tools ?? [];
+console.log("tools listed:", listed.length, "write tools among them (expect 0, the check runs read-only):", listed.filter((t) => !t.annotations?.readOnlyHint).length);
+
+let nextId = 3;
 // Calls a tool; answers its parsed JSON, or null after printing the error.
 async function tool(name, args = {}) {
   const reply = await call(nextId++, "tools/call", { name, arguments: args });

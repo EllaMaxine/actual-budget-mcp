@@ -1,6 +1,7 @@
 # actual-budget-mcp
 
-A small, read-only MCP server (stdio) for an [Actual Budget](https://actualbudget.org) file, through `@actual-app/api`.
+A small MCP server (stdio) for an [Actual Budget](https://actualbudget.org) file, through `@actual-app/api`: read tools, and write tools
+that preview first (switched off with `ACTUAL_READ_ONLY=1`).
 The budget is cached in `$HOME/budget` and synced before every answer. Every tool answers one JSON text block.
 
 ## Tools
@@ -22,6 +23,33 @@ or `null` with plain numbers when Actual's currency feature is off or no currenc
 
 An unknown account, payee or category name answers `isError` and names the tool that lists them; a name shared by several asks for an id.
 
+### Write tools
+
+| Tool | Parameters | Writes |
+|---|---|---|
+| `actual_add_transaction` | `account`, `amount` (signed cents), optional `date` (default today), `payee`, `category`, `notes`, `confirm` | one transaction; Actual's rules run on it as in the app |
+| `actual_add_transfer` | `from_account`, `to_account`, `amount` (positive cents moved), optional `date`, `category` (only on-budget → off-budget), `notes`, `confirm` | the outflow and the linked inflow |
+| `actual_set_transaction_category` | `transactions` (1–100 ids), `category` (id or name, or null for none), `confirm` | the category of each; all or nothing |
+| `actual_set_budget_amount` | `category`, `amount` (cents), optional `month` (default this month), `confirm` | the month's budgeted amount for the category (replaces it) |
+| `actual_create_rule` | `category` and one of `payee` or `text` (with `text_in`: `imported_payee`, the default, or `notes`), `confirm` | a rule "payee is …" or "… contains text" → set category; applies from now on |
+
+So that writes can be trusted:
+
+- **Preview first.** A write that changes existing data (`actual_set_transaction_category`, `actual_set_budget_amount`) answers
+  `"status": "preview"` with the before and after, writes nothing, and hands out a `confirm` token. Calling again with the same arguments and
+  that token applies exactly the previewed change. The token is a hash of the request and the data it changes, so a model cannot skip the
+  preview, and a token goes stale (a fresh preview, `stale` says why) when the budget changed in between. Nothing is kept on the server.
+- **Duplicate check.** `actual_add_transaction` and `actual_add_transfer` preview instead of writing when the account already has a transaction
+  on that day with that amount (`possible_duplicates`), and so does `actual_add_transaction` for a payee Actual does not know yet (`new_payee`,
+  with `similar_payees`, so a typo does not become a payee). `actual_create_rule` does the same when a rule with the same condition exists.
+- **Read-only switch.** `ACTUAL_READ_ONLY=1` (or `true`, `yes`, `on`) leaves the write tools out of the tool list, so a client cannot offer them.
+  Any value other than those and `0`/`false`/`no`/`off` also keeps them out, and stderr says so.
+- **Clear answers.** `"status": "written"` with the ids written (both sides of a transfer, the new rule) and, for a change, the previous
+  value (`category_before`, `budgeted_before`), so it can be undone with the same tool. When Actual's rules changed a new transaction,
+  `changed_by_rules` names the fields. After a write the budget is synced again, so the change is on the server when the answer comes.
+- Refused with a message, nothing written: closed accounts, an account as a payee (use a transfer), a category for an off-budget account or for
+  a transfer between two on-budget accounts, a split as a whole (change its parts), income in an envelope budget, a month Actual has no budget for.
+
 ### `actual_snapshot`
 
 Built for a sync, not for a chat: accounts with balances, categories, all transactions (splits replaced by their parts), and this month's
@@ -37,6 +65,7 @@ budgeted amounts, as one JSON object (contract version 1). Transactions are up t
 | `ACTUAL_SESSION_TOKEN` | a session token, for a server that logs in with OpenID |
 | `ACTUAL_PASSWORD` | the server password (Actual has no username) |
 | `ACTUAL_ENCRYPTION_PASSWORD` | only for an end-to-end encrypted budget |
+| `ACTUAL_READ_ONLY` | `1` hides the write tools (see above); unset, they are listed |
 
 One of the three logins is required. If several are set, the first in the order API key, session token, password is used and one line on stderr names it (never the value).
 
@@ -50,5 +79,6 @@ npx -y github:EllaMaxine/actual-budget-mcp#v1.0.0
 
 Pins `@actual-app/api` 26.12.0 (see `npm-shrinkwrap.json`). Needs Node 22 or later.
 
-`node check.mjs` (with the variables set) calls every tool and prints counts and yes/no checks, never values: to compare with Actual, and to cross-check the tools against `actual_snapshot`.
-Tests: `npm test`.
+`node check.mjs` (with the variables set) calls every read tool and prints counts and yes/no checks, never values: to compare with Actual, and to cross-check the tools against `actual_snapshot`.
+It always runs the server with `ACTUAL_READ_ONLY=1`, so it cannot write to the budget.
+Tests: `npm test`. The write tools are tested against Actual's own engine on a throwaway local budget (no server needed).

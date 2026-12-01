@@ -10,8 +10,11 @@ const api = await import("@actual-app/api");
 const { McpServer } = await import("@modelcontextprotocol/sdk/server/mcp.js");
 const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
 const { snapshot } = await import("./snapshot.js");
-const tools = await Promise.all(["accounts", "transactions", "budget-month", "categories", "payees"].map((f) => import(`./${f}.js`)));
+const load = (files) => Promise.all(files.map((f) => import(`./${f}.js`)));
+const tools = await load(["accounts", "transactions", "budget-month", "categories", "payees"]);
+const writeTools = await load(["add-transaction", "add-transfer", "set-category", "set-budget", "create-rule"]);
 const { METHODS, pickLogin, startupMissing, explainError } = await import("./auth.js");
+const { readOnly } = await import("./writes.js");
 
 const env = process.env;
 const missing = startupMissing(env);
@@ -22,6 +25,9 @@ if (missing.length) {
 const login = pickLogin(env);
 const set = METHODS.filter((m) => env[m.env]);
 console.error(`actual-budget-mcp: logging in with the ${login.method}${set.length > 1 ? ` (${set.map((m) => m.env).join(", ")} are set; the first is used)` : ""}`);
+const mode = readOnly(env.ACTUAL_READ_ONLY);
+if (mode.warning) console.error(`actual-budget-mcp: ${mode.warning}`);
+console.error(`actual-budget-mcp: ${mode.readOnly ? "read-only, write tools hidden (ACTUAL_READ_ONLY)" : "write tools on; ACTUAL_READ_ONLY=1 hides them"}`);
 
 let ready; // the first call opens the budget; a failed start is retried by the next call
 function open() {
@@ -43,11 +49,14 @@ function open() {
 }
 
 // Opens and syncs the budget, then answers fn's result as JSON text; errors come back as isError with the fix.
-async function answer(fn) {
+// A write syncs again afterwards, so the change has reached the server when the answer says it was written.
+async function answer(fn, write = false) {
   try {
     await open();
     await api.sync();
-    return { content: [{ type: "text", text: JSON.stringify(await fn(new Date())) }] };
+    const result = await fn(new Date());
+    if (write) await api.sync();
+    return { content: [{ type: "text", text: JSON.stringify(result) }] };
   } catch (e) {
     return { isError: true, content: [{ type: "text", text: explainError(login.method, e) }] };
   }
@@ -66,4 +75,9 @@ for (const t of tools)
   server.registerTool(t.name, { description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true } }, (args) =>
     answer((today) => t.run(api, args, today)),
   );
+if (!mode.readOnly)
+  for (const t of writeTools)
+    server.registerTool(t.name, { description: t.description, inputSchema: t.inputSchema, annotations: t.annotations }, (args) =>
+      answer((today) => t.run(api, args, today), true),
+    );
 await server.connect(new StdioServerTransport());

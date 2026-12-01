@@ -9,6 +9,11 @@ import * as transactions from "./transactions.js";
 import * as budgetMonth from "./budget-month.js";
 import * as categories from "./categories.js";
 import * as payees from "./payees.js";
+import * as addTransaction from "./add-transaction.js";
+import * as addTransfer from "./add-transfer.js";
+import * as setCategory from "./set-category.js";
+import * as setBudget from "./set-budget.js";
+import * as createRule from "./create-rule.js";
 
 const today = new Date(2026, 11, 1); // 2026-12-01, local
 const EUR = { "flags.currency": "true", defaultCurrencyCode: "EUR", numberFormat: "dot-comma", currencySpaceBetweenAmountAndSymbol: "true" };
@@ -278,27 +283,45 @@ test("payees: sorted, transfers name their account, filtered, paged", async () =
 });
 
 test("every tool has a name, a description and an input schema", () => {
-  for (const t of [accounts, transactions, budgetMonth, categories, payees]) {
+  for (const t of [accounts, transactions, budgetMonth, categories, payees, addTransaction, addTransfer, setCategory, setBudget, createRule]) {
     assert.match(t.name, /^actual_[a-z_]+$/);
     assert.ok(t.description.length > 20);
     assert.equal(typeof t.inputSchema, "object");
   }
+  for (const t of [addTransaction, addTransfer, setCategory, setBudget, createRule]) {
+    assert.equal(t.annotations.readOnlyHint, false, t.name);
+    assert.ok(t.inputSchema.confirm, `${t.name} takes a confirm token`);
+  }
 });
 
-test("the server lists every tool, read-only, without opening the budget", async () => {
+// Starts the server over stdio with placeholder credentials (it never opens the budget for a listing) and answers its tools.
+async function listedTools(extraEnv = {}) {
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [fileURLToPath(new URL("./index.js", import.meta.url))],
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, ACTUAL_SERVER_URL: "http://127.0.0.1:9", ACTUAL_SYNC_ID: "x", ACTUAL_PASSWORD: "x" },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, ACTUAL_SERVER_URL: "http://127.0.0.1:9", ACTUAL_SYNC_ID: "x", ACTUAL_PASSWORD: "x", ...extraEnv },
     stderr: "ignore",
   });
   const client = new Client({ name: "test", version: "0" });
   await client.connect(transport);
   try {
-    const { tools } = await client.listTools();
-    assert.deepEqual(tools.map((t) => t.name).sort(), ["actual_accounts", "actual_budget_month", "actual_categories", "actual_payees", "actual_snapshot", "actual_transactions"]);
-    for (const t of tools) assert.equal(t.annotations?.readOnlyHint, true, t.name);
+    return (await client.listTools()).tools;
   } finally {
     await client.close();
   }
+}
+const READ = ["actual_accounts", "actual_budget_month", "actual_categories", "actual_payees", "actual_snapshot", "actual_transactions"];
+const WRITE = ["actual_add_transaction", "actual_add_transfer", "actual_create_rule", "actual_set_budget_amount", "actual_set_transaction_category"];
+
+test("the server lists every tool without opening the budget: reads read-only, writes marked as writes", async () => {
+  const tools = await listedTools();
+  assert.deepEqual(tools.map((t) => t.name).sort(), [...READ, ...WRITE].sort());
+  for (const t of tools) assert.equal(t.annotations?.readOnlyHint, READ.includes(t.name), t.name);
+  const destructive = tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort();
+  assert.deepEqual(destructive, ["actual_set_budget_amount", "actual_set_transaction_category"]);
+});
+
+test("ACTUAL_READ_ONLY hides every write tool, also when it is mistyped", async () => {
+  for (const value of ["1", "ja"]) assert.deepEqual((await listedTools({ ACTUAL_READ_ONLY: value })).map((t) => t.name).sort(), READ, value);
+  assert.equal((await listedTools({ ACTUAL_READ_ONLY: "0" })).length, READ.length + WRITE.length);
 });
