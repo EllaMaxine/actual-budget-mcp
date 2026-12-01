@@ -236,6 +236,7 @@ test("budget month: a category in a hidden group shows as hidden", async () => {
   const r = await budgetMonth.run(stub(EUR, { getBudgetMonth: async (month) => ({ month, totalIncome: 0, totalBudgeted: 0, totalSpent: -100, totalBalance: -100, toBudget: 0,
     categoryGroups: [{ id: "g9", name: "Old", hidden: true, categories: [{ id: "c9", name: "Gym", budgeted: 0, spent: -100, balance: -100 }] }] }) }), {}, today);
   assert.equal(r.groups[0].categories[0].hidden, true);
+  assert.equal(r.groups[0].hidden, true);
 });
 
 test("budget month: the month asked for; a library error passes through", async () => {

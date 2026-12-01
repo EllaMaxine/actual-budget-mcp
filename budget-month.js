@@ -27,7 +27,7 @@ export async function run(api, { month } = {}, today = new Date()) {
       if (FIELDS.every((f) => !c[f])) left++;
       else categories.push({ id: c.id, name: c.name, ...(c.hidden || g.hidden ? { hidden: true } : {}), ...amounts(c) });
     }
-    if (categories.length) groups.push({ id: g.id, name: g.name, income: !!g.is_income, ...amounts(g), categories });
+    if (categories.length) groups.push({ id: g.id, name: g.name, income: !!g.is_income, ...(g.hidden ? { hidden: true } : {}), ...amounts(g), categories });
   }
   return {
     month: m.month,
