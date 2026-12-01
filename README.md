@@ -1,6 +1,6 @@
 # actual-budget-mcp
 
-A small MCP server (stdio) for an [Actual Budget](https://actualbudget.org) file, through `@actual-app/api`: read tools, and write tools
+A small MCP server (stdio, or HTTP with a bearer token) for an [Actual Budget](https://actualbudget.org) file, through `@actual-app/api`: read tools, and write tools
 that preview first (switched off with `ACTUAL_READ_ONLY=1`).
 The budget is cached in `$HOME/budget` and synced before every answer. Every tool answers one JSON text block.
 
@@ -70,6 +70,28 @@ budgeted amounts, as one JSON object (contract version 1). Transactions are up t
 One of the three logins is required. If several are set, the first in the order API key, session token, password is used and one line on stderr names it (never the value).
 
 Missing variables make it exit 1 and name what is missing. When Actual refuses the login, the tool answers `isError` with the method, the fix and Actual's own message.
+
+## HTTP
+
+Over stdio by default. For a client that connects to an address instead of starting a process, the server can speak
+[MCP streamable HTTP](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#streamable-http) instead:
+
+| Variable | |
+|---|---|
+| `MCP_HTTP_PORT` | switches HTTP on, at this port (`--http` also switches it on, at port 3000) |
+| `MCP_BEARER_TOKEN` | required with HTTP, at least 16 characters (e.g. `openssl rand -hex 32`); every request needs `Authorization: Bearer <token>` |
+| `MCP_HTTP_HOST` | the address to listen on, `127.0.0.1` by default. Anything else makes it reachable from the network: a deliberate choice, and then put TLS in front of it |
+
+```bash
+MCP_HTTP_PORT=3000 MCP_BEARER_TOKEN=$(openssl rand -hex 32) npx -y github:EllaMaxine/actual-budget-mcp#v1.0.0
+# actual-budget-mcp: MCP over HTTP at http://127.0.0.1:3000/mcp (bearer token required)
+```
+
+- The endpoint is `POST /mcp`. A request without the right token gets 401, whatever its path; with it, other paths get 404 and other methods 405.
+- There is no unauthenticated mode: without a token (or with a shorter one) it exits 1 and says why. The token is never logged.
+- Stateless: each request gets its own MCP server, answers JSON (no streams, no MCP sessions). All requests share one open budget,
+  synced before every answer as over stdio, and tool calls run one at a time so a sync never lands in the middle of another call.
+- No OAuth sign-in yet (for hosted connectors).
 
 ## Run
 

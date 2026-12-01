@@ -15,11 +15,14 @@ const tools = await load(["accounts", "transactions", "budget-month", "categorie
 const writeTools = await load(["add-transaction", "add-transfer", "set-category", "set-budget", "create-rule"]);
 const { METHODS, pickLogin, startupMissing, explainError } = await import("./auth.js");
 const { readOnly } = await import("./writes.js");
+const { httpConfig, oneAtATime, startHttp } = await import("./http.js");
 
 const env = process.env;
 const missing = startupMissing(env);
-if (missing.length) {
-  console.error(`actual-budget-mcp: missing ${missing.join(", ")}`);
+const http = httpConfig(process.argv.slice(2), env);
+if (missing.length || http.errors) {
+  if (missing.length) console.error(`actual-budget-mcp: missing ${missing.join(", ")}`);
+  for (const e of http.errors ?? []) console.error(`actual-budget-mcp: ${e}`);
   process.exit(1);
 }
 const login = pickLogin(env);
@@ -48,9 +51,12 @@ function open() {
   return ready;
 }
 
+// One tool call at a time: calls share one open budget, and a sync must not run in the middle of another call's reads or writes.
+const serial = oneAtATime();
+
 // Opens and syncs the budget, then answers fn's result as JSON text; errors come back as isError with the fix.
 // A write syncs again afterwards, so the change has reached the server when the answer says it was written.
-async function answer(fn, write = false) {
+const answer = (fn, write = false) => serial(async () => {
   try {
     await open();
     await api.sync();
@@ -60,24 +66,41 @@ async function answer(fn, write = false) {
   } catch (e) {
     return { isError: true, content: [{ type: "text", text: explainError(login.method, e) }] };
   }
+});
+
+// The MCP server with every tool registered. Over HTTP each request gets its own (it holds no budget state); stdio uses one.
+function buildServer() {
+  const server = new McpServer({ name: "actual-budget-mcp", version: "1.0.0" });
+  server.registerTool(
+    "actual_snapshot",
+    {
+      description: "Read-only snapshot of the whole Actual budget (accounts, categories, all transactions, this month's budgets) as JSON.",
+      annotations: { readOnlyHint: true },
+    },
+    () => answer((today) => snapshot(api, today)),
+  );
+  for (const t of tools)
+    server.registerTool(t.name, { description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true } }, (args) =>
+      answer((today) => t.run(api, args, today)),
+    );
+  if (!mode.readOnly)
+    for (const t of writeTools)
+      server.registerTool(t.name, { description: t.description, inputSchema: t.inputSchema, annotations: t.annotations }, (args) =>
+        answer((today) => t.run(api, args, today), true),
+      );
+  return server;
 }
 
-const server = new McpServer({ name: "actual-budget-mcp", version: "1.0.0" });
-server.registerTool(
-  "actual_snapshot",
-  {
-    description: "Read-only snapshot of the whole Actual budget (accounts, categories, all transactions, this month's budgets) as JSON.",
-    annotations: { readOnlyHint: true },
-  },
-  () => answer((today) => snapshot(api, today)),
-);
-for (const t of tools)
-  server.registerTool(t.name, { description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true } }, (args) =>
-    answer((today) => t.run(api, args, today)),
-  );
-if (!mode.readOnly)
-  for (const t of writeTools)
-    server.registerTool(t.name, { description: t.description, inputSchema: t.inputSchema, annotations: t.annotations }, (args) =>
-      answer((today) => t.run(api, args, today), true),
-    );
-await server.connect(new StdioServerTransport());
+if (http.http) {
+  const log = (m) => console.error(`actual-budget-mcp: ${m}`);
+  const listening = await startHttp({ buildServer, port: http.port, host: http.host, token: http.token, log }).catch((e) => {
+    log(`cannot listen on ${http.host}:${http.port}: ${e.message}`);
+    process.exit(1);
+  });
+  const { port } = listening.address();
+  const where = http.host.includes(":") ? `[${http.host}]` : http.host;
+  log(`MCP over HTTP at http://${where}:${port}/mcp (bearer token required)`);
+  if (http.exposed) log(`MCP_HTTP_HOST=${http.host} is not localhost: the server is reachable from the network; put TLS in front of it`);
+} else {
+  await buildServer().connect(new StdioServerTransport());
+}
