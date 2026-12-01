@@ -1,7 +1,7 @@
 {
   "name": "actual-budget-mcp",
   "version": "1.0.0",
-  "description": "MCP server that answers one JSON snapshot of an Actual Budget",
+  "description": "Read-only MCP server for an Actual Budget: accounts, transactions, budget month, categories, payees and a JSON snapshot",
   "type": "module",
   "bin": { "actual-budget-mcp": "index.js" },
   "license": "MIT",

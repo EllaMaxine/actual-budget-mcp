@@ -10,6 +10,7 @@ const api = await import("@actual-app/api");
 const { McpServer } = await import("@modelcontextprotocol/sdk/server/mcp.js");
 const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
 const { snapshot } = await import("./snapshot.js");
+const tools = await Promise.all(["accounts", "transactions", "budget-month", "categories", "payees"].map((f) => import(`./${f}.js`)));
 const { METHODS, pickLogin, startupMissing, explainError } = await import("./auth.js");
 
 const env = process.env;
@@ -41,18 +42,25 @@ function open() {
   return ready;
 }
 
+// Opens and syncs the budget, then answers fn's result as JSON text; errors come back as isError with the fix.
+async function answer(fn) {
+  try {
+    await open();
+    await api.sync();
+    return { content: [{ type: "text", text: JSON.stringify(await fn(new Date())) }] };
+  } catch (e) {
+    return { isError: true, content: [{ type: "text", text: explainError(login.method, e) }] };
+  }
+}
+
 const server = new McpServer({ name: "actual-budget-mcp", version: "1.0.0" });
 server.registerTool(
   "actual_snapshot",
   { description: "Read-only snapshot of the whole Actual budget (accounts, categories, all transactions, this month's budgets) as JSON." },
-  async () => {
-    try {
-      await open();
-      await api.sync();
-      return { content: [{ type: "text", text: JSON.stringify(await snapshot(api, new Date())) }] };
-    } catch (e) {
-      return { isError: true, content: [{ type: "text", text: explainError(login.method, e) }] };
-    }
-  },
+  () => answer((today) => snapshot(api, today)),
 );
+for (const t of tools)
+  server.registerTool(t.name, { description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true } }, (args) =>
+    answer((today) => t.run(api, args, today)),
+  );
 await server.connect(new StdioServerTransport());
