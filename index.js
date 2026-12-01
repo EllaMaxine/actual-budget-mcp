@@ -48,9 +48,18 @@ function open() {
   return ready;
 }
 
+// One tool call at a time: calls share one open budget, and clients send calls in parallel, so a sync must not run in the middle of
+// another call's reads or writes (or between a write and its read-back).
+let queue = Promise.resolve();
+function oneAtATime(fn) {
+  const run = queue.then(() => fn());
+  queue = run.catch(() => {});
+  return run;
+}
+
 // Opens and syncs the budget, then answers fn's result as JSON text; errors come back as isError with the fix.
 // A write syncs again afterwards, so the change has reached the server when the answer says it was written.
-async function answer(fn, write = false) {
+const answer = (fn, write = false) => oneAtATime(async () => {
   try {
     await open();
     await api.sync();
@@ -60,7 +69,7 @@ async function answer(fn, write = false) {
   } catch (e) {
     return { isError: true, content: [{ type: "text", text: explainError(login.method, e) }] };
   }
-}
+});
 
 const server = new McpServer({ name: "actual-budget-mcp", version: "1.0.0" });
 server.registerTool(

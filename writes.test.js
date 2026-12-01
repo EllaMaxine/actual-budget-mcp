@@ -1,6 +1,7 @@
 // The write tools against Actual's real engine: a throwaway local budget in a temp dir, no server.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,6 +32,8 @@ test("gate: a preview hands out a token; only that token lets the write through"
   assert.equal(gate("t", plan, p.confirm, {}), null);
   assert.notEqual(confirmToken("t", { a: 2 }), p.confirm);
   assert.notEqual(confirmToken("u", plan), p.confirm);
+  const unkeyed = createHash("sha256").update(JSON.stringify(["t", plan])).digest("hex").slice(0, 16);
+  assert.notEqual(gate("t", plan, unkeyed, {}), null, "a token cannot be computed from the plan alone");
   const stale = gate("t", { a: 2 }, p.confirm, {});
   assert.match(stale.stale, /changed since that preview/);
   assert.notEqual(stale.confirm, p.confirm);
@@ -120,6 +123,17 @@ test("add transaction: a payee named like an account is the payee, not a transfe
   const [row] = (await tx(ids.giro)).filter((t) => t.id === r.transaction.id);
   assert.equal(row.transfer_id, null);
   await api.deletePayee(cashPayee);
+});
+
+test("add transaction: a rule that moves the date is reported, not an error; a payee name is trimmed", async () => {
+  const rule = await api.createRule({ stage: null, conditionsOp: "and", conditions: [{ field: "notes", op: "is", value: "backdate" }],
+    actions: [{ op: "set", field: "date", value: "2026-01-15" }] });
+  const r = await addTransaction.run(api, { account: "Giro", amount: -77, date, payee: " rewe ", notes: "backdate" }, today);
+  assert.equal(r.status, "written");
+  assert.equal(r.transaction.date, "2026-01-15");
+  assert.equal(r.transaction.payee_id, ids.rewe);
+  assert.deepEqual(r.changed_by_rules, ["date"]);
+  await api.deleteRule(rule.id);
 });
 
 test("add transfer: both sides, linked; a category only when it leaves the budget", async () => {

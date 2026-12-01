@@ -47,9 +47,9 @@ export async function run(api, args, today = new Date()) {
 
   const id = randomUUID();
   await api.addTransactions(from.id, [{ id, date, amount: -amount, payee: payee.id, category: category?.id ?? null, notes }], { runTransfers: true, learnCategories: false });
-  const out = await readBack(api, from.id, date, id);
-  if (!out) throw new Error(`Actual accepted the transfer but it is not in "${from.name}" on ${date}; check the account in Actual.`);
-  const back = out.transfer_id ? await readBack(api, to.id, date, out.transfer_id) : null;
+  const out = await readBack(api, id);
+  if (!out) return { status: "unknown", currency, id, warning: `Actual accepted the transfer but cannot find it by its id; check "${from.name}" in Actual before adding it again.` };
+  const back = out.transfer_id ? await readBack(api, out.transfer_id) : null;
   return {
     status: "written",
     currency,
