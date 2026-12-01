@@ -50,6 +50,26 @@ So that writes can be trusted:
 - Refused with a message, nothing written: closed accounts, an account as a payee (use a transfer), a category for an off-budget account or for
   a transfer between two on-budget accounts, a split as a whole (change its parts), income in an envelope budget, a month Actual has no budget for.
 
+### Resources and prompts
+
+Besides tools, the server offers MCP **resources** (read-only context a client can attach) and **prompts** (ready-made requests a client can
+offer). Both are short plain text built on the read tools, so their figures are the same; spending reads as a positive figure there.
+
+| Resource | |
+|---|---|
+| `actual://budget/this-month` | this month's totals (income, budgeted, spent, left, to budget), budgeted / spent / left per category group, categories over budget |
+| `actual://accounts` | open accounts with today's balance, on and off budget, with totals |
+| `actual://categories` | every category by group, by the names the tools accept (a name used twice carries its id) |
+
+| Prompt | Arguments (all optional) | Hands the model |
+|---|---|---|
+| `monthly_review` | `month` (YYYY-MM) | the month's budget summary, spending per category with the average of the 3 months before, and payments that stand out: at least twice the payee's usual (median of 2+ payments before), or a new payee among the month's 10 largest |
+| `where_did_the_money_go` | `start`, `end` (YYYY-MM-DD, or YYYY-MM for a whole month; default this month to today), `category` | spending by category and top payees, or by payee within the category, and the largest payments |
+| `budget_check` | `month` | what is left per category: overspent, nearly used up (under 10% left), still available; days left in the month |
+
+Spending here means money out of on-budget accounts, net of refunds, without income categories and without transfers between your own
+accounts (a transfer to an off-budget account with a category counts). Each prompt asks for a short answer and names the tools for more detail.
+
 ### `actual_snapshot`
 
 Built for a sync, not for a chat: accounts with balances, categories, all transactions (splits replaced by their parts), and this month's
@@ -103,4 +123,4 @@ Pins `@actual-app/api` 26.12.0 (see `npm-shrinkwrap.json`). Needs Node 22 or lat
 
 `node check.mjs` (with the variables set) calls every read tool and prints counts and yes/no checks, never values: to compare with Actual, and to cross-check the tools against `actual_snapshot`.
 It always runs the server with `ACTUAL_READ_ONLY=1`, so it cannot write to the budget.
-Tests: `npm test`. The write tools are tested against Actual's own engine on a throwaway local budget (no server needed).
+Tests: `npm test`. The write tools, resources and prompts are tested against Actual's own engine on a throwaway local budget (no server needed).

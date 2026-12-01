@@ -20,8 +20,9 @@ export const inputSchema = {
   offset: z.number().int().min(0).optional().describe("Rows to skip; use next_offset from the previous answer."),
 };
 
-export async function run(api, args = {}, today = new Date()) {
-  const { start_date = "1970-01-01", end_date = day(today), min_amount, max_amount, text, limit = 20, offset = 0 } = args;
+// Every matching row, newest first, amounts in cents; run() pages it. Also used by the prompts.
+export async function search(api, args = {}, today = new Date()) {
+  const { start_date = "1970-01-01", end_date = day(today), min_amount, max_amount, text } = args;
   const { currency, money } = await moneyFormat(api);
   const accounts = await api.getAccounts();
   const payees = await api.getPayees();
@@ -68,6 +69,11 @@ export async function run(api, args = {}, today = new Date()) {
       rows.push(row);
     }
   }
-  const { items, ...paging } = page(rows, limit, offset);
+  return { currency, money, rows };
+}
+
+export async function run(api, args = {}, today = new Date()) {
+  const { currency, money, rows } = await search(api, args, today);
+  const { items, ...paging } = page(rows, args.limit ?? 20, args.offset ?? 0);
   return { currency, ...paging, transactions: items.map((r) => ({ ...r, amount: money(r.amount) })) };
 }

@@ -129,5 +129,19 @@ if (pays) {
   }
 }
 
+console.log("--- resources and prompts");
+const res = (await call(nextId++, "resources/list", {})).result?.resources ?? [];
+for (const r of res) {
+  const reply = await call(nextId++, "resources/read", { uri: r.uri });
+  const text = reply.result?.contents?.[0]?.text;
+  console.log(`${r.uri}:`, text ? `read, ${text.split("\n").length} lines, ${text.length} characters` : `error ${reply.error?.message}`);
+}
+const prompts = (await call(nextId++, "prompts/list", {})).result?.prompts ?? [];
+for (const pr of prompts) {
+  const reply = await call(nextId++, "prompts/get", { name: pr.name, arguments: {} });
+  const text = reply.result?.messages?.[0]?.content?.text;
+  console.log(`${pr.name}:`, text ? `built, ${text.split("\n").length} lines, ${text.length} characters` : `error ${reply.error?.message}`);
+}
+
 console.log("every stdout line was JSON:", allJson ? "yes" : "no");
 p.kill();

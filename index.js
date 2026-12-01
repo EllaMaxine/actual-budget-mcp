@@ -16,6 +16,8 @@ const writeTools = await load(["add-transaction", "add-transfer", "set-category"
 const { METHODS, pickLogin, startupMissing, explainError } = await import("./auth.js");
 const { readOnly } = await import("./writes.js");
 const { httpConfig, oneAtATime, startHttp } = await import("./http.js");
+const { RESOURCES } = await import("./resources.js");
+const { PROMPTS } = await import("./prompts.js");
 
 const env = process.env;
 const missing = startupMissing(env);
@@ -68,7 +70,18 @@ const answer = (fn, write = false) => serial(async () => {
   }
 });
 
-// The MCP server with every tool registered. Over HTTP each request gets its own (it holds no budget state); stdio uses one.
+// The same for a resource or a prompt, which answer text: a failure becomes an MCP error carrying the fix.
+const withBudget = (fn) => serial(async () => {
+  try {
+    await open();
+    await api.sync();
+    return await fn(new Date());
+  } catch (e) {
+    throw new Error(explainError(login.method, e));
+  }
+});
+
+// The MCP server with every tool, resource and prompt registered. Over HTTP each request gets its own (it holds no budget state); stdio uses one.
 function buildServer() {
   const server = new McpServer({ name: "actual-budget-mcp", version: "1.0.0" });
   server.registerTool(
@@ -88,6 +101,15 @@ function buildServer() {
       server.registerTool(t.name, { description: t.description, inputSchema: t.inputSchema, annotations: t.annotations }, (args) =>
         answer((today) => t.run(api, args, today), true),
       );
+  for (const r of RESOURCES)
+    server.registerResource(r.name, r.uri, { title: r.title, description: r.description, mimeType: "text/plain" }, async (uri) => ({
+      contents: [{ uri: uri.href, mimeType: "text/plain", text: await withBudget((today) => r.read(api, today)) }],
+    }));
+  for (const p of PROMPTS)
+    server.registerPrompt(p.name, { title: p.title, description: p.description, argsSchema: p.argsSchema }, async (args) => ({
+      description: p.description,
+      messages: [{ role: "user", content: { type: "text", text: await withBudget((today) => p.build(api, args, today)) } }],
+    }));
   return server;
 }
 
