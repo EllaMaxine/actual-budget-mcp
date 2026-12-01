@@ -20,16 +20,36 @@ test("startup names what is missing", () => {
   assert.deepEqual(startupMissing({ ...base, ACTUAL_API_KEY: "k" }), []);
 });
 
+const err = (message, code) => Object.assign(new Error(message), { code });
+
 test("auth refusals name the method and the fix, and keep Actual's message", () => {
   const m = "Authentication failed: invalid or expired session token";
-  assert.equal(explainError("API key", m), `Actual refused the API key: create a new one in Actual › Settings › Security › API keys and enter it in Accounts. Actual said: ${m}`);
-  assert.match(explainError("session token", m), /^Actual refused the session token: it may have expired; .*Actual said: Authentication failed/);
-  const p = explainError("password", "Authentication failed: invalid-password");
-  assert.match(p, /^Actual refused the password: .*only accepts an API key or a session token\. Actual said: Authentication failed: invalid-password$/);
-  assert.match(explainError("API key", "unauthorized"), /^Actual refused the API key/);
+  assert.equal(explainError("API key", err(m, "token-expired")), `Actual refused the API key: create a new one in Actual › Settings › Security › API keys and update ACTUAL_API_KEY where the bridge runs (in the assistant: Settings › Accounts). Actual said: ${m}`);
+  assert.match(explainError("session token", err(m, "token-expired")), /^Actual refused the session token: it may have expired; .*ACTUAL_SESSION_TOKEN.*Actual said: Authentication failed/);
+  const p = explainError("password", err("Authentication failed: invalid-password", "invalid-password"));
+  assert.match(p, /^Actual refused the password: .*ACTUAL_PASSWORD.*only accepts an API key or a session token\. Actual said: Authentication failed: invalid-password$/);
+  for (const code of ["unauthorized", "not-logged-in"]) assert.match(explainError("API key", err("x", code)), /^Actual refused the API key/);
 });
 
-test("other errors pass through unchanged", () => {
-  for (const m of ["Authentication failed: server offline or unreachable", "Could not get remote files", "boom"])
-    assert.equal(explainError("API key", m), m);
+test("the code decides first: a non-auth code is never a refused credential", () => {
+  const u = "Authentication failed: server offline or unreachable";
+  assert.equal(explainError("API key", err(u, "network-failure")), u);
+  // even a message that sounds like auth, with a non-auth code
+  assert.equal(explainError("API key", err("Authentication failed: invalid-password", "network-failure")), "Authentication failed: invalid-password");
+  const e = "EACCES: permission denied, mkdir '/home/x/budget'";
+  assert.equal(explainError("password", err(e, "EACCES")), e);
+  assert.equal(explainError("password", new Error(e)), e);
+});
+
+test("without a code, only the library's own auth wording counts", () => {
+  assert.match(explainError("API key", "Authentication failed: invalid or expired session token"), /^Actual refused the API key/);
+  assert.match(explainError("password", "Authentication failed: invalid-password"), /^Actual refused the password/);
+  for (const m of ["Authentication failed: server offline or unreachable", "boom", "permission denied"]) assert.equal(explainError("API key", m), m);
+});
+
+test("Could not get remote files reads as a scope problem for the method", () => {
+  const e = err("Could not get remote files", "network-failure");
+  assert.equal(explainError("API key", e), "Actual refused the budget list for the API key: it may belong to another budget or have been revoked; check ACTUAL_SYNC_ID or create a key for this budget. Actual said: Could not get remote files");
+  assert.match(explainError("session token", e), /^Actual refused the budget list for the session token: .*Actual said: Could not get remote files$/);
+  assert.match(explainError("password", e), /^Actual refused the budget list for the password: /);
 });

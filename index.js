@@ -51,7 +51,7 @@ server.registerTool(
       await api.sync();
       return { content: [{ type: "text", text: JSON.stringify(await snapshot(api, new Date())) }] };
     } catch (e) {
-      return { isError: true, content: [{ type: "text", text: explainError(login.method, e?.message ?? String(e)) }] };
+      return { isError: true, content: [{ type: "text", text: explainError(login.method, e) }] };
     }
   },
 );
