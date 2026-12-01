@@ -50,5 +50,5 @@ npx -y github:EllaMaxine/actual-budget-mcp#v1.0.0
 
 Pins `@actual-app/api` 26.12.0 (see `npm-shrinkwrap.json`). Needs Node 22 or later.
 
-`node check.mjs` (with the variables set) prints counts and yes/no checks, never values, to compare with Actual.
+`node check.mjs` (with the variables set) calls every tool and prints counts and yes/no checks, never values: to compare with Actual, and to cross-check the tools against `actual_snapshot`.
 Tests: `npm test`.
