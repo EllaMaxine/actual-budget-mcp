@@ -1,9 +1,9 @@
-# actual-bridge
+# actual-budget-mcp
 
 A small MCP server (stdio) with one read-only tool, `actual_snapshot`. It opens an
 [Actual Budget](https://actualbudget.org) file through `@actual-app/api` and answers one JSON text block:
 accounts with balances, categories, all transactions (splits replaced by their parts), and this month's budgeted amounts.
-Amounts are integer cents. The budget is cached in `$HOME/budget` and synced before every answer.
+Transactions are up to today (future-dated ones are left out). Amounts are integer cents. The budget is cached in `$HOME/budget` and synced before every answer.
 
 ## Variables
 
@@ -21,7 +21,7 @@ Missing variables make it exit 1 and name what is missing. A wrong or expired to
 ## Run
 
 ```bash
-npx -y github:EllaMaxine/actual-bridge#v1.0.0
+npx -y github:EllaMaxine/actual-budget-mcp#v1.0.0
 ```
 
 Pins `@actual-app/api` 26.11.0 (see `npm-shrinkwrap.json`). Needs Node 22 or later.

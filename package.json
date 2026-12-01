@@ -1,9 +1,9 @@
 {
-  "name": "actual-bridge",
+  "name": "actual-budget-mcp",
   "version": "1.0.0",
   "description": "MCP server that answers one JSON snapshot of an Actual Budget",
   "type": "module",
-  "bin": { "actual-bridge": "index.js" },
+  "bin": { "actual-budget-mcp": "index.js" },
   "license": "MIT",
   "engines": { "node": ">=22" },
   "dependencies": {

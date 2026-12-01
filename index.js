@@ -15,7 +15,7 @@ const env = process.env;
 const missing = ["ACTUAL_SERVER_URL", "ACTUAL_SYNC_ID"].filter((k) => !env[k]);
 if (!env.ACTUAL_SESSION_TOKEN && !env.ACTUAL_PASSWORD) missing.push("ACTUAL_SESSION_TOKEN or ACTUAL_PASSWORD");
 if (missing.length) {
-  console.error(`actual-bridge: missing ${missing.join(", ")}`);
+  console.error(`actual-budget-mcp: missing ${missing.join(", ")}`);
   process.exit(1);
 }
 
@@ -26,6 +26,7 @@ function open() {
     mkdirSync(dataDir, { recursive: true });
     await api.init({
       dataDir,
+      verbose: false,
       serverURL: env.ACTUAL_SERVER_URL,
       ...(env.ACTUAL_SESSION_TOKEN ? { sessionToken: env.ACTUAL_SESSION_TOKEN } : { password: env.ACTUAL_PASSWORD }),
     });
@@ -37,7 +38,7 @@ function open() {
   return ready;
 }
 
-const server = new McpServer({ name: "actual-bridge", version: "1.0.0" });
+const server = new McpServer({ name: "actual-budget-mcp", version: "1.0.0" });
 server.registerTool(
   "actual_snapshot",
   { description: "Read-only snapshot of the whole Actual budget (accounts, categories, all transactions, this month's budgets) as JSON." },
