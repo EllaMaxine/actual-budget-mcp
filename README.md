@@ -65,12 +65,12 @@ offer). Both are short plain text built on the read tools, so their figures are 
 
 | Prompt | Arguments (all optional) | Hands the model |
 |---|---|---|
-| `monthly_review` | `month` (YYYY-MM) | the month's budget summary, spending per category with the average of the 3 months before, and payments that stand out: at least twice the payee's usual (median of 2+ payments before), or a new payee among the month's 10 largest |
+| `monthly_review` | `month` (YYYY-MM) | the month's budget summary, spending per category with the average of the up to 3 months before (those with any spending), and payments that stand out: at least twice the payee's usual (median of 2+ payments before), or a new payee among the month's 10 largest |
 | `where_did_the_money_go` | `start`, `end` (YYYY-MM-DD, or YYYY-MM for a whole month; default this month to today), `category` | spending by category and top payees, or by payee within the category, and the largest payments |
 | `budget_check` | `month` | what is left per category: overspent, nearly used up (under 10% left), still available; days left in the month |
 
-Spending here means money out of on-budget accounts, net of refunds, without income categories and without transfers between your own
-accounts (a transfer to an off-budget account with a category counts). Each prompt asks for a short answer and names the tools for more detail.
+Spending here means money out of on-budget accounts, net of refunds in expense categories, without income categories, money in without a
+category, or transfers between your own accounts (a transfer to an off-budget account with a category counts). Each prompt asks for a short answer and names the tools for more detail.
 
 ### `actual_snapshot`
 

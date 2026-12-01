@@ -57,6 +57,11 @@ before(async () => {
     { date: `${month}-01`, amount: -10000, payee: toCash }, // a transfer between own accounts is not spending
   );
   await api.addTransactions(ids.giro, tx, { runTransfers: true });
+  // next month (after the figures checked below): pay without a category, and a payment without a payee
+  await api.addTransactions(ids.cash, [
+    { date: `${m(1)}-02`, amount: 300000, payee_name: "Employer" },
+    { date: `${m(1)}-02`, amount: -500, category: ids.groceries },
+  ]);
   await api.addTransactions(ids.depot, [{ date: `${month}-01`, amount: -99999, payee_name: "Broker" }]); // off budget: not spending
   for (const [c, v] of [[ids.groceries, 30000], [ids.fun, 5000], [ids.rent, 80000]]) await api.setBudgetAmount(month, c, v);
 });
@@ -103,7 +108,7 @@ test("resource categories: by group, a shared name carries its id", async () => 
 test("prompt monthly review: spending against the months before, and payments that stand out", async () => {
   const text = await monthlyReview(api, {}, today);
   assert.match(text, new RegExp(`^Write a short monthly review of my budget for ${month}`));
-  assert.match(text, /^- Rent: 800\.00 \(62%\); before 800\.00$/m);
+  assert.match(text, /\(share; average of the 3 months before\):\n- Rent: 800\.00 \(62%\); before 800\.00$/m);
   assert.match(text, /^- Uncategorized: 250\.00 \(20%\); before 0\.00$/m);
   assert.match(text, /^- Groceries: 152\.00 \(12%\); before 84\.00$/m, "net of the refund; 3-month average");
   assert.match(text, /^- Fun: 80\.00/m);
@@ -112,6 +117,23 @@ test("prompt monthly review: spending against the months before, and payments th
   assert.match(text, /^- \S+ REWE: 120\.00 \[Groceries\] "party" \(usually about 42\.00\)$/m);
   assert.doesNotMatch(text, /REWE: 42\.00 \[Groceries\] \(/, "a usual payment does not stand out");
   assert.match(text, /^Over budget: Fun \(Everyday\) by 30\.00$/m);
+});
+
+test("prompts: money in without a category is not spending; a payment without a payee does not stand out", async () => {
+  const review = await monthlyReview(api, { month: m(1) }, today);
+  assert.doesNotMatch(review, /Employer|-3,000/);
+  assert.match(review, /^- Groceries: 5\.00 \(100%\); before 106\.67$/m, "(84.00 + 84.00 + 152.00) / 3");
+  assert.match(review, /^Payments that stand out:\n- none$/m);
+  const where = await whereMoneyWent(api, { start: m(1) }, today);
+  assert.match(where, /: 5\.00 in 1 payment$/m);
+});
+
+test("prompt monthly review: a young budget is averaged over the months it has, and nothing is new without history", async () => {
+  const first = await monthlyReview(api, { month: m(-3) }, today);
+  assert.match(first, /\(share; no spending in the 3 months before\):\n- Rent: 800\.00 \(90%\)$/m);
+  assert.match(first, /^Payments that stand out:\n- none$/m);
+  const second = await monthlyReview(api, { month: m(-2) }, today);
+  assert.match(second, /\(share; average of the month before\):\n- Rent: 800\.00 \(90%\); before 800\.00$/m);
 });
 
 test("prompt where did the money go: by category, payees and largest payments; or inside one category", async () => {

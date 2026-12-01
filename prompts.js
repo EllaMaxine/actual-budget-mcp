@@ -24,14 +24,15 @@ const median = (xs) => {
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
-// Spending rows: on-budget accounts, not income categories, not a plain transfer between own accounts. Amounts made positive (spent).
+// Spending rows: on-budget accounts, not income categories, not a plain transfer between own accounts, not money in without a category
+// (pay or a friend paying back, not yet categorized; a refund counts once it has an expense category). Amounts made positive (spent).
 async function spendingRows(api, start, end, today, category) {
   const accounts = await api.getAccounts();
   const offbudget = new Set(accounts.filter((a) => a.offbudget).map((a) => a.id));
   const income = new Set((await api.getCategoryGroups()).filter((g) => g.is_income).flatMap((g) => (g.categories ?? []).map((c) => c.id)));
   const { currency, money, rows } = await search(api, { start_date: start, end_date: end, ...(category ? { category } : {}) }, today);
   const spent = rows
-    .filter((r) => !offbudget.has(r.account_id) && !income.has(r.category_id) && !(r.transfer_account_id && !r.category_id))
+    .filter((r) => !offbudget.has(r.account_id) && !income.has(r.category_id) && !(r.transfer_account_id && !r.category_id) && !(r.amount > 0 && !r.category_id))
     .map((r) => ({ ...r, spent: -r.amount }));
   return { currency, money, rows: spent };
 }
@@ -54,25 +55,28 @@ export async function monthlyReview(api, { month } = {}, today = new Date()) {
   const now = rows.filter((r) => r.date.startsWith(month));
   const before = rows.filter((r) => !r.date.startsWith(month));
   const total = now.reduce((n, r) => n + r.spent, 0);
-  const avg = new Map(byKey(before, (r) => r.category ?? "Uncategorized").map(([k, v]) => [k, Math.round(v / 3)]));
+  // averaged over the months before that have any spending at all, so a young budget is not divided by 3
+  const months = new Set(before.map((r) => r.date.slice(0, 7))).size;
+  const avg = new Map(byKey(before, (r) => r.category ?? "Uncategorized").map(([k, v]) => [k, Math.round(v / months)]));
+  const span = months ? `average of the ${months === 1 ? "month" : `${months} months`} before` : "no spending in the 3 months before";
 
-  const lines = [await budgetSummary(api, today, month), "", `Spending in ${month} by category (share; average of the 3 months before):`];
+  const lines = [await budgetSummary(api, today, month), "", `Spending in ${month} by category (share; ${span}):`];
   const cats = byKey(now, (r) => r.category ?? "Uncategorized");
-  for (const [k, v] of cats.slice(0, 12)) lines.push(`- ${k}: ${money(v).text}${share(v, total)}; before ${money(avg.get(k) ?? 0).text}`);
+  for (const [k, v] of cats.slice(0, 12)) lines.push(`- ${k}: ${money(v).text}${share(v, total)}${months ? `; before ${money(avg.get(k) ?? 0).text}` : ""}`);
   if (cats.length > 12) lines.push(`- … ${cats.length - 12} more categories`);
   if (!cats.length) lines.push("- no spending");
 
   // A payment stands out when it is at least twice the payee's usual (median of 2+ payments before), or the payee is new and it is
-  // among the month's 10 largest.
+  // among the month's 10 largest. A payment without a payee has no usual to compare with, so it is left out.
   const prev = new Map();
   for (const r of before) if (r.payee_id && r.spent > 0) prev.set(r.payee_id, [...(prev.get(r.payee_id) ?? []), r.spent]);
   const largest = new Set([...now].filter((r) => r.spent > 0).sort((a, b) => b.spent - a.spent).slice(0, 10).map((r) => r.id));
   const unusual = [];
   for (const r of now) {
-    if (r.spent <= 0) continue;
+    if (r.spent <= 0 || !r.payee_id) continue;
     const p = prev.get(r.payee_id) ?? [];
     if (p.length >= 2 && r.spent >= 2 * median(p)) unusual.push({ r, why: `usually about ${money(Math.round(median(p))).text}` });
-    else if (!p.length && largest.has(r.id)) unusual.push({ r, why: "new payee in the last 3 months" });
+    else if (!p.length && months && largest.has(r.id)) unusual.push({ r, why: "new payee in the last 3 months" });
   }
   unusual.sort((a, b) => b.r.spent - a.r.spent);
   lines.push("", "Payments that stand out:");
