@@ -207,6 +207,8 @@ test("transactions: a transfer payee by its account name; split parent notes are
   assert.deepEqual((await transactions.run(stub(), { text: "spar" }, today)).transactions.map((t) => t.id), ["t2"]);
   const withMemo = stub(EUR, { getTransactions: async (a) => (a === "a1" ? [{ id: "t9", account: "a1", date: "2026-11-01", amount: -300, payee: "p1",
     notes: "weekly shop", is_parent: true, subtransactions: [{ id: "t9a", amount: -100, category: "c1" }, { id: "t9b", amount: -200, category: "c2" }] }] : []) });
+  const sameName = stub(EUR, { getPayees: async () => [{ id: "p1", name: "Spar", transfer_acct: null }, { id: "p2", name: "", transfer_acct: "a2" }] });
+  assert.deepEqual((await transactions.run(sameName, { payee: "spar" }, today)).transactions.map((t) => t.id), ["t3a", "t3b", "t1", "t5"]);
   assert.deepEqual((await transactions.run(withMemo, { text: "WEEKLY" }, today)).transactions.map((t) => t.id), ["t9a", "t9b"]);
 });
 
@@ -266,12 +268,12 @@ test("categories: all with group, filtered by category or group name", async () 
 
 test("payees: sorted, transfers name their account, filtered, paged", async () => {
   const r = await payees.run(stub());
-  assert.deepEqual(r.payees.map((p) => p.id), ["p2", "p3", "p1"]);
-  assert.deepEqual(r.payees[0], { id: "p2", name: null, transfer_account: "Spar", transfer_account_id: "a2" });
+  assert.deepEqual(r.payees.map((p) => p.id), ["p3", "p1", "p2"]);
+  assert.deepEqual(r.payees[2], { id: "p2", name: null, transfer_account: "Spar", transfer_account_id: "a2" });
   assert.deepEqual((await payees.run(stub(), { name: "spar" })).payees.map((p) => p.id), ["p2"]);
   assert.deepEqual((await payees.run(stub(), { name: "Re" })).payees.map((p) => p.id), ["p1"]);
   const p = await payees.run(stub(), { limit: 1, offset: 1 });
-  assert.deepEqual([p.total, p.returned, p.next_offset, p.payees[0].id], [3, 1, 2, "p3"]);
+  assert.deepEqual([p.total, p.returned, p.next_offset, p.payees[0].id], [3, 1, 2, "p1"]);
 });
 
 test("every tool has a name, a description and an input schema", () => {

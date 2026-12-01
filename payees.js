@@ -20,7 +20,7 @@ export async function run(api, { name: q, limit = 50, offset = 0 } = {}) {
       return row;
     })
     .filter((r) => contains(r.name, q) || contains(r.transfer_account, q))
-    .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "") || a.id.localeCompare(b.id));
+    .sort((a, b) => (a.name ?? a.transfer_account ?? "").localeCompare(b.name ?? b.transfer_account ?? "") || a.id.localeCompare(b.id));
   const { items, ...paging } = page(rows, limit, offset);
   return { ...paging, payees: items };
 }

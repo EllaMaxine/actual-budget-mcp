@@ -15,10 +15,10 @@ or `null` with plain numbers when Actual's currency feature is off or no currenc
 | Tool | Parameters (all optional) | Answers |
 |---|---|---|
 | `actual_accounts` | `include_closed` (default false) | accounts with today's balance, `offbudget`, `closed`; `totals` of open accounts on and off budget; `closed_not_shown` |
-| `actual_transactions` | `start_date`, `end_date` (YYYY-MM-DD; default all history up to today), `account`, `payee`, `category` (id or exact name, any case), `min_amount`, `max_amount` (signed cents: `max_amount: -5000` is "spent 50 or more"), `text` (in notes, payee or imported payee), `limit` (default 20, at most 100), `offset` | newest first; a split shows as its parts with `split_of`; transfers name `transfer_account` |
+| `actual_transactions` | `start_date`, `end_date` (YYYY-MM-DD; default all history up to today), `account`, `payee`, `category` (id or exact name, any case; a transfer payee also by its account name), `min_amount`, `max_amount` (signed cents: `max_amount: -5000` is "spent 50 or more"), `text` (in notes, for a split part also the whole split's, payee or transfer account name, or imported payee), `limit` (default 20, at most 100), `offset` | newest first; a split shows as its parts with `split_of`; transfers name `transfer_account` |
 | `actual_budget_month` | `month` (YYYY-MM, default this month) | per group and category: `budgeted`, `spent`, `balance` (income: `received`); `budget_type`; `totals` (income, budgeted, spent, balance, and to_budget for an envelope budget); categories that are all zero are left out and counted in `zero_categories_left_out` |
 | `actual_categories` | `name` (part of the category or group name), `limit` (default 50), `offset` | categories with group, income and hidden |
-| `actual_payees` | `name` (part of the name), `limit` (default 50), `offset` | payees by name; transfer payees name their account |
+| `actual_payees` | `name` (part of the name), `limit` (default 50), `offset` | payees by name (a transfer payee by its account name); transfer payees name their account |
 
 An unknown account, payee or category name answers `isError` and names the tool that lists them; a name shared by several asks for an id.
 

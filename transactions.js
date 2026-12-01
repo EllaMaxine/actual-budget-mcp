@@ -11,11 +11,11 @@ export const inputSchema = {
   start_date: date.optional().describe("First day, YYYY-MM-DD (default: all history)."),
   end_date: date.optional().describe("Last day, YYYY-MM-DD (default: today). Use a later date to include future-dated transactions."),
   account: z.string().optional().describe("Account id or exact name (any case)."),
-  payee: z.string().optional().describe("Payee id or exact name (any case). For part of a name use text."),
+  payee: z.string().optional().describe("Payee id or exact name (any case); a transfer also by its account's name. For part of a name use text."),
   category: z.string().optional().describe("Category id or exact name (any case)."),
   min_amount: z.number().int().optional().describe("Smallest amount in cents, signed: spending is negative, so -5000 means 'spent at most 50'."),
   max_amount: z.number().int().optional().describe("Largest amount in cents, signed: max_amount -5000 means 'spent 50 or more'."),
-  text: z.string().optional().describe("Words found in the notes, the payee name or the imported payee (any case)."),
+  text: z.string().optional().describe("Words found in the notes (for a split part, also the whole split's notes), the payee name, a transfer's account name or the imported payee (any case)."),
   limit: z.number().int().min(1).max(100).optional().describe("Rows per page (default 20, at most 100)."),
   offset: z.number().int().min(0).optional().describe("Rows to skip; use next_offset from the previous answer."),
 };
@@ -30,9 +30,12 @@ export async function run(api, args = {}, today = new Date()) {
   const payeeById = new Map(payees.map((p) => [p.id, p]));
   const categoryName = new Map(categories.map((c) => [c.id, c.name]));
   const account = args.account && lookup(accounts, args.account, "account", "actual_accounts");
-  // A transfer payee has no name of its own; actual_payees shows it by its account, so match it by that too.
+  // A transfer payee has no name of its own; actual_payees shows it by its account, so match it by that too,
+  // but only when no payee has the name itself (a payee and an account may both be called "Cash").
   const payeeLabel = (p) => p?.name || accountName.get(p?.transfer_acct) || null;
-  const payee = args.payee && lookup(payees.map((p) => ({ id: p.id, name: payeeLabel(p) })), args.payee, "payee", "actual_payees");
+  const want = args.payee?.toLowerCase();
+  const byOwnName = payees.some((p) => p.id === args.payee || p.name?.toLowerCase() === want);
+  const payee = args.payee && lookup(byOwnName ? payees : payees.map((p) => ({ id: p.id, name: payeeLabel(p) })), args.payee, "payee", "actual_payees");
   const category = args.category && lookup(categories, args.category, "category", "actual_categories");
 
   const parents = [];
