@@ -29,7 +29,7 @@ An unknown account, payee or category name answers `isError` and names the tool 
 |---|---|---|
 | `actual_add_transaction` | `account`, `amount` (signed cents), optional `date` (default today), `payee`, `category`, `notes`, `confirm` | one transaction; Actual's rules run on it as in the app |
 | `actual_add_transfer` | `from_account`, `to_account`, `amount` (positive cents moved), optional `date`, `category` (only on-budget → off-budget), `notes`, `confirm` | the outflow and the linked inflow |
-| `actual_set_transaction_category` | `transactions` (1–100 ids), `category` (id or name, or null for none), `confirm` | the category of each; all or nothing |
+| `actual_set_transaction_category` | `transactions` (1–100 ids), `category` (id or name, or null for none), `confirm` | the category of each; every id is checked first, and if one cannot take a category nothing changes |
 | `actual_set_budget_amount` | `category`, `amount` (cents), optional `month` (default this month), `confirm` | the month's budgeted amount for the category (replaces it) |
 | `actual_create_rule` | `category` and one of `payee` or `text` (with `text_in`: `imported_payee`, the default, or `notes`), `confirm` | a rule "payee is …" or "… contains text" → set category; applies from now on |
 
@@ -37,8 +37,9 @@ So that writes can be trusted:
 
 - **Preview first.** A write that changes existing data (`actual_set_transaction_category`, `actual_set_budget_amount`) answers
   `"status": "preview"` with the before and after, writes nothing, and hands out a `confirm` token. Calling again with the same arguments and
-  that token applies exactly the previewed change. The token is a hash of the request and the data it changes, so a model cannot skip the
-  preview, and a token goes stale (a fresh preview, `stale` says why) when the budget changed in between. Nothing is kept on the server.
+  that token applies exactly the previewed change. The token is an HMAC of the request and the data it changes, keyed with a secret made
+  when the server starts, so it can only come from a preview, and it goes stale (a fresh preview, `stale` says why) when the budget changed
+  in between or the server restarted. Nothing else is kept on the server.
 - **Duplicate check.** `actual_add_transaction` and `actual_add_transfer` preview instead of writing when the account already has a transaction
   on that day with that amount (`possible_duplicates`), and so does `actual_add_transaction` for a payee Actual does not know yet (`new_payee`,
   with `similar_payees`, so a typo does not become a payee). `actual_create_rule` does the same when a rule with the same condition exists.
@@ -47,6 +48,7 @@ So that writes can be trusted:
 - **Clear answers.** `"status": "written"` with the ids written (both sides of a transfer, the new rule) and, for a change, the previous
   value (`category_before`, `budgeted_before`), so it can be undone with the same tool. When Actual's rules changed a new transaction,
   `changed_by_rules` names the fields. After a write the budget is synced again, so the change is on the server when the answer comes.
+  Tool calls run one at a time, so a sync never lands in the middle of another call.
 - Refused with a message, nothing written: closed accounts, an account as a payee (use a transfer), a category for an off-budget account or for
   a transfer between two on-budget accounts, a split as a whole (change its parts), income in an envelope budget, a month Actual has no budget for.
 

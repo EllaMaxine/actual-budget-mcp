@@ -12,7 +12,7 @@ export const inputSchema = {
   category: z.string().describe("Category id or exact name (any case) the rule sets."),
   payee: z.string().optional().describe("Payee id or exact name (any case): the rule matches this payee."),
   text: z.string().optional().describe("Text the rule looks for (any case), e.g. part of the payee name as the bank sends it."),
-  text_in: z.enum(["imported_payee", "notes"]).optional().describe("Where text is looked for: imported_payee, the payee text from the bank or as typed (default), or notes."),
+  text_in: z.enum(["imported_payee", "notes"]).optional().describe("Where text is looked for: imported_payee, the payee text as the bank sent it (default; also set when a transaction is added with a new payee), or notes."),
   confirm: z.string().optional().describe("The confirm token from this tool's previous answer, to add a rule with the same condition anyway."),
 };
 export const annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };

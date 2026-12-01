@@ -53,7 +53,8 @@ function open() {
   return ready;
 }
 
-// One tool call at a time: calls share one open budget, and a sync must not run in the middle of another call's reads or writes.
+// One tool call at a time: calls share one open budget, and clients send calls in parallel, so a sync must not run in the middle of
+// another call's reads or writes (or between a write and its read-back).
 const serial = oneAtATime();
 
 // Opens and syncs the budget, then answers fn's result as JSON text; errors come back as isError with the fix.
