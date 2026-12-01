@@ -10,14 +10,17 @@ const api = await import("@actual-app/api");
 const { McpServer } = await import("@modelcontextprotocol/sdk/server/mcp.js");
 const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
 const { snapshot } = await import("./snapshot.js");
+const { METHODS, pickLogin, startupMissing, explainError } = await import("./auth.js");
 
 const env = process.env;
-const missing = ["ACTUAL_SERVER_URL", "ACTUAL_SYNC_ID"].filter((k) => !env[k]);
-if (!env.ACTUAL_SESSION_TOKEN && !env.ACTUAL_PASSWORD) missing.push("ACTUAL_SESSION_TOKEN or ACTUAL_PASSWORD");
+const missing = startupMissing(env);
 if (missing.length) {
   console.error(`actual-budget-mcp: missing ${missing.join(", ")}`);
   process.exit(1);
 }
+const login = pickLogin(env);
+const set = METHODS.filter((m) => env[m.env]);
+console.error(`actual-budget-mcp: logging in with the ${login.method}${set.length > 1 ? ` (${set.map((m) => m.env).join(", ")} are set; the first is used)` : ""}`);
 
 let ready; // the first call opens the budget; a failed start is retried by the next call
 function open() {
@@ -28,7 +31,7 @@ function open() {
       dataDir,
       verbose: false,
       serverURL: env.ACTUAL_SERVER_URL,
-      ...(env.ACTUAL_SESSION_TOKEN ? { sessionToken: env.ACTUAL_SESSION_TOKEN } : { password: env.ACTUAL_PASSWORD }),
+      ...login.auth,
     });
     await api.downloadBudget(env.ACTUAL_SYNC_ID, env.ACTUAL_ENCRYPTION_PASSWORD ? { password: env.ACTUAL_ENCRYPTION_PASSWORD } : undefined);
   })().catch((e) => {
@@ -48,7 +51,7 @@ server.registerTool(
       await api.sync();
       return { content: [{ type: "text", text: JSON.stringify(await snapshot(api, new Date())) }] };
     } catch (e) {
-      return { isError: true, content: [{ type: "text", text: e?.message ?? String(e) }] };
+      return { isError: true, content: [{ type: "text", text: explainError(login.method, e?.message ?? String(e)) }] };
     }
   },
 );

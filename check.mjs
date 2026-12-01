@@ -1,5 +1,5 @@
 // Run by the person with their own env; prints counts and yes/no checks only, never values.
-//   ACTUAL_SERVER_URL=... ACTUAL_SYNC_ID=... ACTUAL_SESSION_TOKEN=... node check.mjs
+//   ACTUAL_SERVER_URL=... ACTUAL_SYNC_ID=... (ACTUAL_API_KEY | ACTUAL_SESSION_TOKEN | ACTUAL_PASSWORD)=... node check.mjs
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";

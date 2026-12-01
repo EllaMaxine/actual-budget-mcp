@@ -11,12 +11,14 @@ Transactions are up to today (future-dated ones are left out). Amounts are integ
 |---|---|
 | `ACTUAL_SERVER_URL` | required, the Actual server's address |
 | `ACTUAL_SYNC_ID` | required, the budget's sync ID |
+| `ACTUAL_API_KEY` | recommended: an API key from Actual › Settings › Security › API keys. Needs Actual 26.12 or newer |
 | `ACTUAL_SESSION_TOKEN` | a session token, for a server that logs in with OpenID |
-| `ACTUAL_PASSWORD` | the server password; one of the two is required, the token wins if both are set |
+| `ACTUAL_PASSWORD` | the server password (Actual has no username) |
 | `ACTUAL_ENCRYPTION_PASSWORD` | only for an end-to-end encrypted budget |
 
-Missing variables make it exit 1 and name what is missing. A wrong or expired token makes the tool answer
-`isError` with Actual's message.
+One of the three logins is required. If several are set, the first in the order API key, session token, password is used and one line on stderr names it (never the value).
+
+Missing variables make it exit 1 and name what is missing. When Actual refuses the login, the tool answers `isError` with the method, the fix and Actual's own message.
 
 ## Run
 
@@ -24,7 +26,7 @@ Missing variables make it exit 1 and name what is missing. A wrong or expired to
 npx -y github:EllaMaxine/actual-budget-mcp#v1.0.0
 ```
 
-Pins `@actual-app/api` 26.11.0 (see `npm-shrinkwrap.json`). Needs Node 22 or later.
+Pins `@actual-app/api` 26.12.0 (see `npm-shrinkwrap.json`). Needs Node 22 or later.
 
 `node check.mjs` (with the variables set) prints counts and yes/no checks, never values, to compare with Actual.
 Tests: `npm test`.
