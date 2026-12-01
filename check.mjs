@@ -29,6 +29,17 @@ async function tool(name, args = {}) {
   if (r.isError) console.log(`${name} isError: true\nerror message:`, text);
   return r.isError ? null : JSON.parse(text);
 }
+// Every row of a paged list tool, following next_offset; null if a page fails.
+async function all(name, key) {
+  const rows = [];
+  for (let offset = 0; offset != null; ) {
+    const page = await tool(name, { limit: 200, offset });
+    if (!page) return null;
+    rows.push(...page[key]);
+    offset = page.next_offset;
+  }
+  return rows;
+}
 const yn = (b) => (b ? "yes" : "no");
 // Money as the tools answer it: integer cents, and a text whose digits are exactly those cents.
 const moneyOk = (m) => Number.isInteger(m?.cents) && m.text.replace(/\D/g, "").replace(/^0+/, "") === String(Math.abs(m.cents)).replace(/^0+/, "");
@@ -94,19 +105,19 @@ if (bm) {
 }
 
 console.log("--- actual_categories");
-const cat = await tool("actual_categories", { limit: 200 });
-if (cat) {
-  console.log("total:", cat.total, "hidden:", cat.categories.filter((c) => c.hidden).length, "income:", cat.categories.filter((c) => c.income).length);
-  if (s) console.log("total matches actual_snapshot:", yn(cat.total === s.categories.length));
+const cats = await all("actual_categories", "categories");
+if (cats) {
+  console.log("total:", cats.length, "hidden:", cats.filter((c) => c.hidden).length, "income:", cats.filter((c) => c.income).length);
+  if (s) console.log("total matches actual_snapshot:", yn(cats.length === s.categories.length));
 }
 
 console.log("--- actual_payees");
-const pay = await tool("actual_payees", { limit: 200 });
-if (pay) {
-  const transfers = pay.payees.filter((p) => p.transfer_account_id);
-  console.log("total:", pay.total, "transfer payees:", transfers.length, "of them without a name of their own:", transfers.filter((p) => !p.name).length);
+const pays = await all("actual_payees", "payees");
+if (pays) {
+  const transfers = pays.filter((p) => p.transfer_account_id);
+  console.log("total:", pays.length, "transfer payees:", transfers.length, "of them without a name of their own:", transfers.filter((p) => !p.name).length);
   // A payee's own name wins over an account name, so try an account no payee is named after.
-  const own = new Set(pay.payees.map((p) => p.name?.toLowerCase()).filter(Boolean));
+  const own = new Set(pays.map((p) => p.name?.toLowerCase()).filter(Boolean));
   const tp = transfers.find((p) => p.transfer_account && !own.has(p.transfer_account.toLowerCase()));
   if (tp) {
     const byName = await tool("actual_transactions", { payee: tp.transfer_account, limit: 100 });
