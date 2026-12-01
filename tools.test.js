@@ -1,4 +1,7 @@
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import assert from "node:assert/strict";
 import { moneyFormat, page } from "./common.js";
 import * as accounts from "./accounts.js";
@@ -199,6 +202,14 @@ test("transactions: a name two categories share asks for an id", async () => {
   assert.deepEqual((await transactions.run(twice, { category: "c2" }, today)).transactions.map((t) => t.id), ["t3b"]);
 });
 
+test("transactions: a transfer payee by its account name; split parent notes are searched", async () => {
+  assert.deepEqual((await transactions.run(stub(), { payee: "spar" }, today)).transactions.map((t) => t.id), ["t2"]);
+  assert.deepEqual((await transactions.run(stub(), { text: "spar" }, today)).transactions.map((t) => t.id), ["t2"]);
+  const withMemo = stub(EUR, { getTransactions: async (a) => (a === "a1" ? [{ id: "t9", account: "a1", date: "2026-11-01", amount: -300, payee: "p1",
+    notes: "weekly shop", is_parent: true, subtransactions: [{ id: "t9a", amount: -100, category: "c1" }, { id: "t9b", amount: -200, category: "c2" }] }] : []) });
+  assert.deepEqual((await transactions.run(withMemo, { text: "WEEKLY" }, today)).transactions.map((t) => t.id), ["t9a", "t9b"]);
+});
+
 // --- budget month
 
 test("budget month: this month by default, totals, zero categories left out", async () => {
@@ -217,6 +228,12 @@ test("budget month: this month by default, totals, zero categories left out", as
   }]);
   assert.deepEqual(r.groups[1], { id: "g2", name: "Income", income: true, received: { cents: 250000, text: "2.500,00 €" },
     categories: [{ id: "c3", name: "Pay", received: { cents: 250000, text: "2.500,00 €" } }] });
+});
+
+test("budget month: a category in a hidden group shows as hidden", async () => {
+  const r = await budgetMonth.run(stub(EUR, { getBudgetMonth: async (month) => ({ month, totalIncome: 0, totalBudgeted: 0, totalSpent: -100, totalBalance: -100, toBudget: 0,
+    categoryGroups: [{ id: "g9", name: "Old", hidden: true, categories: [{ id: "c9", name: "Gym", budgeted: 0, spent: -100, balance: -100 }] }] }) }), {}, today);
+  assert.equal(r.groups[0].categories[0].hidden, true);
 });
 
 test("budget month: the month asked for; a library error passes through", async () => {
@@ -262,5 +279,23 @@ test("every tool has a name, a description and an input schema", () => {
     assert.match(t.name, /^actual_[a-z_]+$/);
     assert.ok(t.description.length > 20);
     assert.equal(typeof t.inputSchema, "object");
+  }
+});
+
+test("the server lists every tool, read-only, without opening the budget", async () => {
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL("./index.js", import.meta.url))],
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, ACTUAL_SERVER_URL: "http://127.0.0.1:9", ACTUAL_SYNC_ID: "x", ACTUAL_PASSWORD: "x" },
+    stderr: "ignore",
+  });
+  const client = new Client({ name: "test", version: "0" });
+  await client.connect(transport);
+  try {
+    const { tools } = await client.listTools();
+    assert.deepEqual(tools.map((t) => t.name).sort(), ["actual_accounts", "actual_budget_month", "actual_categories", "actual_payees", "actual_snapshot", "actual_transactions"]);
+    for (const t of tools) assert.equal(t.annotations?.readOnlyHint, true, t.name);
+  } finally {
+    await client.close();
   }
 });

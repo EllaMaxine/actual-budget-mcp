@@ -30,7 +30,9 @@ export async function run(api, args = {}, today = new Date()) {
   const payeeById = new Map(payees.map((p) => [p.id, p]));
   const categoryName = new Map(categories.map((c) => [c.id, c.name]));
   const account = args.account && lookup(accounts, args.account, "account", "actual_accounts");
-  const payee = args.payee && lookup(payees, args.payee, "payee", "actual_payees");
+  // A transfer payee has no name of its own; actual_payees shows it by its account, so match it by that too.
+  const payeeLabel = (p) => p?.name || accountName.get(p?.transfer_acct) || null;
+  const payee = args.payee && lookup(payees.map((p) => ({ id: p.id, name: payeeLabel(p) })), args.payee, "payee", "actual_payees");
   const category = args.category && lookup(categories, args.category, "category", "actual_categories");
 
   const parents = [];
@@ -45,7 +47,7 @@ export async function run(api, args = {}, today = new Date()) {
       if (category && p.category !== category.id) continue;
       if (min_amount != null && p.amount < min_amount) continue;
       if (max_amount != null && p.amount > max_amount) continue;
-      if (text && ![p.notes, pay?.name, t.imported_payee].some((s) => contains(s, text))) continue;
+      if (text && ![p.notes, p !== t ? t.notes : null, payeeLabel(pay), t.imported_payee].some((s) => contains(s, text))) continue;
       const row = {
         id: p.id,
         date: t.date,

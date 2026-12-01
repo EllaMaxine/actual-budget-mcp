@@ -25,7 +25,7 @@ export async function run(api, { month } = {}, today = new Date()) {
     const categories = [];
     for (const c of g.categories ?? []) {
       if (FIELDS.every((f) => !c[f])) left++;
-      else categories.push({ id: c.id, name: c.name, ...(c.hidden ? { hidden: true } : {}), ...amounts(c) });
+      else categories.push({ id: c.id, name: c.name, ...(c.hidden || g.hidden ? { hidden: true } : {}), ...amounts(c) });
     }
     if (categories.length) groups.push({ id: g.id, name: g.name, income: !!g.is_income, ...amounts(g), categories });
   }

@@ -56,7 +56,10 @@ async function answer(fn) {
 const server = new McpServer({ name: "actual-budget-mcp", version: "1.0.0" });
 server.registerTool(
   "actual_snapshot",
-  { description: "Read-only snapshot of the whole Actual budget (accounts, categories, all transactions, this month's budgets) as JSON." },
+  {
+    description: "Read-only snapshot of the whole Actual budget (accounts, categories, all transactions, this month's budgets) as JSON.",
+    annotations: { readOnlyHint: true },
+  },
   () => answer((today) => snapshot(api, today)),
 );
 for (const t of tools)
