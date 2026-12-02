@@ -17,7 +17,7 @@ export function pickLogin(env) {
   return m && { method: m.method, env: m.env, auth: { [m.init]: env[m.env] } };
 }
 
-const WHERE = "update the variable where the bridge runs (in the assistant: Settings › Accounts)";
+const WHERE = "update the variable in your MCP client's config for this server";
 const FIX = {
   "API key": `create a new one in Actual › Settings › Security › API keys and ${WHERE.replace("the variable", "ACTUAL_API_KEY")}`,
   "session token": `it may have expired; log in to Actual again, copy the new session token and ${WHERE.replace("the variable", "ACTUAL_SESSION_TOKEN")}`,

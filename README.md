@@ -2,7 +2,7 @@
 
 A small MCP server (stdio, or HTTP with a bearer token) for an [Actual Budget](https://actualbudget.org) file, through `@actual-app/api`: read tools, and write tools
 that preview first (switched off with `ACTUAL_READ_ONLY=1`).
-The budget is cached in `$HOME/budget` and synced before every answer. Every tool answers one JSON text block.
+The budget is cached in `~/.cache/actual-budget-mcp` (or `ACTUAL_DATA_DIR`) and synced before every answer. Every tool answers one JSON text block.
 
 ## Tools
 
@@ -34,6 +34,9 @@ An unknown account, payee or category name answers `isError` and names the tool 
 | `actual_create_rule` | `category` and one of `payee` or `text` (with `text_in`: `imported_payee`, the default, or `notes`), `confirm` | a rule "payee is …" or "… contains text" → set category; applies from now on |
 
 So that writes can be trusted:
+
+> The confirm step guards against stale and duplicate writes. It is **not** a human approval: the model receives the token and can
+> call again on its own. To approve each write yourself, use your MCP client's per-tool approval, or set `ACTUAL_READ_ONLY=1`.
 
 - **Preview first.** A write that changes existing data (`actual_set_transaction_category`, `actual_set_budget_amount`) answers
   `"status": "preview"` with the before and after, writes nothing, and hands out a `confirm` token. Calling again with the same arguments and
@@ -88,6 +91,8 @@ budgeted amounts, as one JSON object (contract version 1). Transactions are up t
 | `ACTUAL_PASSWORD` | the server password (Actual has no username) |
 | `ACTUAL_ENCRYPTION_PASSWORD` | only for an end-to-end encrypted budget |
 | `ACTUAL_READ_ONLY` | `1` hides the write tools (see above); unset, they are listed |
+| `ACTUAL_DATA_DIR` | where the decrypted budget is cached, `~/.cache/actual-budget-mcp` by default (created private to the user) |
+| `TZ` | the time zone for "today" (default dates, this month, future transactions left out). Set it to yours, e.g. `Europe/Amsterdam`, when the server runs in UTC, as containers usually do |
 
 One of the three logins is required. If several are set, the first in the order API key, session token, password is used and one line on stderr names it (never the value).
 
@@ -105,7 +110,7 @@ Over stdio by default. For a client that connects to an address instead of start
 | `MCP_HTTP_HOST` | the address to listen on, `127.0.0.1` by default. Anything else makes it reachable from the network: a deliberate choice, and then put TLS in front of it |
 
 ```bash
-MCP_HTTP_PORT=3000 MCP_BEARER_TOKEN=$(openssl rand -hex 32) npx -y github:EllaMaxine/actual-budget-mcp#v1.0.0
+MCP_HTTP_PORT=3000 MCP_BEARER_TOKEN=$(openssl rand -hex 32) npx -y actual-budget-mcp@1.0.0
 # actual-budget-mcp: MCP over HTTP at http://127.0.0.1:3000/mcp (bearer token required)
 ```
 
@@ -118,10 +123,10 @@ MCP_HTTP_PORT=3000 MCP_BEARER_TOKEN=$(openssl rand -hex 32) npx -y github:EllaMa
 ## Run
 
 ```bash
-npx -y github:EllaMaxine/actual-budget-mcp#v1.0.0
+npx -y actual-budget-mcp@1.0.0
 ```
 
-Pins `@actual-app/api` 26.12.0 (see `npm-shrinkwrap.json`). Needs Node 22 or later.
+Pins `@actual-app/api` 26.12.0 and its direct dependencies exactly; a clone with `npm ci` also pins every transitive one (`npm-shrinkwrap.json`). Needs Node 22 or later.
 
 `node check.mjs` (with the variables set) calls every read tool and prints counts and yes/no checks, never values: to compare with Actual, and to cross-check the tools against `actual_snapshot`.
 It always runs the server with `ACTUAL_READ_ONLY=1`, so it cannot write to the budget.

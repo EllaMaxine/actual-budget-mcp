@@ -18,6 +18,7 @@ const { readOnly } = await import("./writes.js");
 const { httpConfig, oneAtATime, startHttp } = await import("./http.js");
 const { RESOURCES } = await import("./resources.js");
 const { PROMPTS } = await import("./prompts.js");
+const { default: pkg } = await import("./package.json", { with: { type: "json" } });
 
 const env = process.env;
 const missing = startupMissing(env);
@@ -37,8 +38,9 @@ console.error(`actual-budget-mcp: ${mode.readOnly ? "read-only, write tools hidd
 let ready; // the first call opens the budget; a failed start is retried by the next call
 function open() {
   ready ??= (async () => {
-    const dataDir = join(env.HOME || homedir(), "budget");
-    mkdirSync(dataDir, { recursive: true });
+    // The decrypted budget lives here: private to this user.
+    const dataDir = env.ACTUAL_DATA_DIR || join(env.HOME || homedir(), ".cache", "actual-budget-mcp");
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     await api.init({
       dataDir,
       verbose: false,
@@ -90,11 +92,11 @@ const withBudget = (fn) => serial(async () => {
 
 // The MCP server with every tool, resource and prompt registered. Over HTTP each request gets its own (it holds no budget state); stdio uses one.
 function buildServer() {
-  const server = new McpServer({ name: "actual-budget-mcp", version: "1.0.0" });
+  const server = new McpServer({ name: "actual-budget-mcp", version: pkg.version });
   server.registerTool(
     "actual_snapshot",
     {
-      description: "Read-only snapshot of the whole Actual budget (accounts, categories, all transactions, this month's budgets) as JSON.",
+      description: "Read-only export of the whole Actual budget (accounts, categories, every transaction ever, this month's budgets) as one JSON object, for a sync program. Large on a budget with years of history: in a chat, use actual_transactions and the other paged tools instead.",
       annotations: { readOnlyHint: true },
     },
     () => answer((today) => snapshot(api, today)),

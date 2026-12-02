@@ -1,7 +1,7 @@
 const pad = (n) => String(n).padStart(2, "0");
 const day = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-// Maps what @actual-app/api answers to spec §1 of the assistant's actual-sync. Imports nothing.
+// Maps what @actual-app/api answers to the snapshot contract (version 1, see README). Imports nothing.
 export async function snapshot(api, today) {
   const date = day(today);
   const month = date.slice(0, 7);
