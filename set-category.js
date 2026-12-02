@@ -30,7 +30,8 @@ export async function run(api, args) {
     else if (t.transfer_id) {
       // the other side of a transfer: read it to see whether it leaves the budget (only then may it have a category)
       const [other] = await transactionsById(api, [t.transfer_id]).catch(() => [null]);
-      if (other && !offbudget.has(other.account))
+      if (!other) problems.push(`${t.id} is a transfer whose other side cannot be read; check it in Actual`);
+      else if (!offbudget.has(other.account))
         problems.push(`${t.id} is a transfer between two on-budget accounts, which has no category`);
     }
   }

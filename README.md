@@ -52,6 +52,9 @@ So that writes can be trusted:
   value (`category_before`, `budgeted_before`), so it can be undone with the same tool. When Actual's rules changed a new transaction,
   `changed_by_rules` names the fields. After a write the budget is synced again, so the change is on the server when the answer comes.
   Tool calls run one at a time, so a sync never lands in the middle of another call.
+  A call that gets no answer within 120 s (a server or sync that hangs) answers `isError` instead of waiting forever; a write may still
+  land when it finishes, so read it back before trying again. On SIGINT, SIGTERM or the client closing stdin, the server lets the running call
+  finish and closes the budget, which also signs a password session out.
 - Refused with a message, nothing written: closed accounts, an account as a payee (use a transfer), a category for an off-budget account or for
   a transfer between two on-budget accounts, a split as a whole (change its parts), income in an envelope budget, a month Actual has no budget for.
 

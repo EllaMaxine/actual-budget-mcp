@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 // Shared by the read tools: money text, paging, name lookup, dates. Pure apart from the api calls passed in.
 const pad = (n) => String(n).padStart(2, "0");
 export const day = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -60,5 +62,12 @@ export function lookup(rows, idOrName, what, tool) {
   if (!hits.length) throw new Error(`No ${what} with the id or name "${idOrName}". ${tool} lists them.`);
   return hits[0];
 }
+
+// A calendar date as YYYY-MM-DD that exists (no 2026-02-30 or 2026-13-45).
+export const realDate = (s) => {
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
+export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD").refine(realDate, "not a real date");
 
 export const contains = (s, q) => !q || (s ?? "").toLowerCase().includes(q.toLowerCase());

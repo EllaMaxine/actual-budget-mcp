@@ -232,3 +232,16 @@ test("create rule: by payee or by text; the same condition again needs a confirm
   assert.equal(viaRule.transaction.category, "Food");
   assert.deepEqual(viaRule.changed_by_rules, ["category"]);
 });
+
+test("set category: a transfer whose other side cannot be read is refused, not let through", async () => {
+  const t1 = { id: "t1", account: "a1", amount: -100, date: "2026-12-01", transfer_id: "gone", category: null };
+  const stub = {
+    getPreferences: async () => ({}),
+    getAccounts: async () => [{ id: "a1", name: "Giro", offbudget: false }],
+    getPayees: async () => [],
+    getCategories: async () => [{ id: "c1", name: "Fun" }],
+    q: () => ({ filter(f) { this.ids = f.id.$oneof; return this; }, select() { return this; }, options() { return this; } }),
+    aqlQuery: async (q) => ({ data: q.ids.includes("t1") ? [t1] : [] }),
+  };
+  await assert.rejects(setCategory.run(stub, { transactions: ["t1"], category: "Fun" }), /other side cannot be read/);
+});

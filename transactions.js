@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { contains, day, lookup, moneyFormat, page } from "./common.js";
+import { contains, day, isoDate, lookup, moneyFormat, page } from "./common.js";
 
 export const name = "actual_transactions";
 export const description =
   "Search transactions, newest first. All filters are optional and combine. Without dates it searches all history up to today. " +
   "A split shows as its parts (split_of names the parent). Amounts: cents (integer, spending negative) and text in the budget's currency. " +
   "Answers one page: when next_offset is not null, more match; call again with offset=next_offset.";
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
+const date = isoDate;
 export const inputSchema = {
   start_date: date.optional().describe("First day, YYYY-MM-DD (default: all history)."),
   end_date: date.optional().describe("Last day, YYYY-MM-DD (default: today). Use a later date to include future-dated transactions."),
@@ -31,12 +31,13 @@ export async function search(api, args = {}, today = new Date()) {
   const payeeById = new Map(payees.map((p) => [p.id, p]));
   const categoryName = new Map(categories.map((c) => [c.id, c.name]));
   const account = args.account && lookup(accounts, args.account, "account", "actual_accounts");
-  // A transfer payee has no name of its own; actual_payees shows it by its account, so match it by that too,
-  // but only when no payee has the name itself (a payee and an account may both be called "Cash").
+  // A transfer payee goes by its account's name (Actual answers it that way). A payee and an account may both be called "Cash":
+  // then the payee's own name wins, and the transfer is found by its id or by a name no other payee has.
   const payeeLabel = (p) => p?.name || accountName.get(p?.transfer_acct) || null;
-  const want = args.payee?.toLowerCase();
-  const byOwnName = payees.some((p) => p.id === args.payee || p.name?.toLowerCase() === want);
-  const payee = args.payee && lookup(byOwnName ? payees : payees.map((p) => ({ id: p.id, name: payeeLabel(p) })), args.payee, "payee", "actual_payees");
+  const labeled = payees.map((p) => ({ id: p.id, name: payeeLabel(p), transfer: !!p.transfer_acct }));
+  const key = args.payee?.trim().toLowerCase();
+  const own = labeled.filter((p) => !p.transfer);
+  const payee = args.payee && lookup(own.some((p) => p.name?.toLowerCase() === key) ? own : labeled, args.payee, "payee", "actual_payees");
   const category = args.category && lookup(categories, args.category, "category", "actual_categories");
 
   const parents = [];

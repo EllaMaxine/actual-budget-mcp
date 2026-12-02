@@ -57,37 +57,39 @@ function open() {
 
 // One tool call at a time: calls share one open budget, and clients send calls in parallel, so a sync must not run in the middle of
 // another call's reads or writes (or between a write and its read-back).
-const serial = oneAtATime();
+// A caller gives up after CALL_TIMEOUT (a hung sync or server); the queue still waits for that call before starting the next.
+const CALL_TIMEOUT = 120_000;
+const serial = oneAtATime(CALL_TIMEOUT);
+const failure = (e, write) =>
+  e?.name === "TimeoutError"
+    ? `No answer within ${CALL_TIMEOUT / 1000} s: Actual's server or the sync is not responding, or an earlier call still is.` +
+      (write ? " A write may still be applied when it finishes: read it back before trying again." : " Try again later.")
+    : explainError(login.method, e);
 
 // Opens and syncs the budget, then answers fn's result as JSON text; errors come back as isError with the fix.
 // A write syncs again afterwards, so the change has reached the server when the answer says it was written.
 const answer = (fn, write = false) => serial(async () => {
-  try {
-    await open();
-    await api.sync();
-    let result = await fn(new Date());
-    if (write) {
-      try {
-        await api.sync();
-      } catch (e) {
-        result = { ...result, sync_warning: `Written locally, not yet synced to the server (${e.message}); it syncs on the next call. Do not add it again.` };
-      }
+  await open();
+  await api.sync();
+  let result = await fn(new Date());
+  // preview, unchanged and not_written wrote nothing: no second sync, no "written" warning
+  if (write && !["preview", "unchanged", "not_written"].includes(result?.status)) {
+    try {
+      await api.sync();
+    } catch (e) {
+      result = { ...result, sync_warning: `Written locally, not yet synced to the server (${e.message}); it syncs on the next call. Do not add it again.` };
     }
-    return { content: [{ type: "text", text: JSON.stringify(result) }] };
-  } catch (e) {
-    return { isError: true, content: [{ type: "text", text: explainError(login.method, e) }] };
   }
-});
+  return { content: [{ type: "text", text: JSON.stringify(result) }] };
+}).catch((e) => ({ isError: true, content: [{ type: "text", text: failure(e, write) }] }));
 
 // The same for a resource or a prompt, which answer text: a failure becomes an MCP error carrying the fix.
 const withBudget = (fn) => serial(async () => {
-  try {
-    await open();
-    await api.sync();
-    return await fn(new Date());
-  } catch (e) {
-    throw new Error(explainError(login.method, e));
-  }
+  await open();
+  await api.sync();
+  return fn(new Date());
+}).catch((e) => {
+  throw new Error(failure(e, false));
 });
 
 // The MCP server with every tool, resource and prompt registered. Over HTTP each request gets its own (it holds no budget state); stdio uses one.
@@ -135,3 +137,16 @@ if (http.http) {
 } else {
   await buildServer().connect(new StdioServerTransport());
 }
+
+// On SIGINT, SIGTERM or (stdio) the client closing stdin: let the running call finish, then close the budget, which also signs a
+// password session out. Gives up after 10 s.
+let stopping = false;
+async function stop() {
+  if (stopping) return;
+  stopping = true;
+  const done = serial(() => ready?.then(() => api.shutdown(), () => {}));
+  await Promise.race([done, new Promise((r) => setTimeout(r, 10_000).unref())]).catch(() => {});
+  process.exit(0);
+}
+for (const s of ["SIGINT", "SIGTERM"]) process.on(s, stop);
+if (!http.http) process.stdin.on("end", stop);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { day, lookup, moneyFormat } from "./common.js";
+import { day, isoDate, lookup, moneyFormat } from "./common.js";
 import { describe, findPayee, gate, names, openAccount, readBack, sameDayAmount } from "./writes.js";
 
 export const name = "actual_add_transaction";
@@ -12,7 +12,7 @@ export const description =
 export const inputSchema = {
   account: z.string().describe("Account id or exact name (any case); actual_accounts lists them."),
   amount: z.number().int().describe("Cents, signed: spending negative, income positive."),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD").optional().describe("YYYY-MM-DD (default today)."),
+  date: isoDate.optional().describe("YYYY-MM-DD (default today)."),
   payee: z.string().optional().describe("Payee id or exact name (any case). A name Actual does not know creates that payee (after a confirm)."),
   category: z.string().optional().describe("Category id or exact name (any case); actual_categories lists them. Not for an off-budget account."),
   notes: z.string().optional(),
