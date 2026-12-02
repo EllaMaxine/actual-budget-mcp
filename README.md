@@ -140,4 +140,4 @@ It always runs the server with `ACTUAL_READ_ONLY=1`, so it cannot write to the b
 Tests: `npm test`. The write tools, resources and prompts are tested against Actual's own engine on a throwaway local budget (no server needed); the call path in `server.js` (sync, warnings, retry, timeout, cancellation, shutdown) against a fake api.
 
 To release: `npm version <version> --no-git-tag-version`, the same version twice in `server.json` (`npm test` checks they agree), merge, then push a tag `v<version>`.
-The `release` workflow tests that commit, publishes it to npm with provenance (secret `NPM_TOKEN`), makes the GitHub release and publishes `server.json` to the MCP registry. An npm version can never be published again, so a fix needs a new version.
+The `release` workflow tests that commit, publishes it to npm with provenance (npm's trusted publishing, no token), makes the GitHub release and publishes `server.json` to the MCP registry. An npm version can never be published again, so a fix needs a new version.
