@@ -113,7 +113,7 @@ Over stdio by default. For a client that connects to an address instead of start
 | `MCP_HTTP_HOST` | the address to listen on, `127.0.0.1` by default. Anything else makes it reachable from the network: a deliberate choice, and then put TLS in front of it |
 
 ```bash
-MCP_HTTP_PORT=3000 MCP_BEARER_TOKEN=$(openssl rand -hex 32) npx -y actual-budget-mcp@1.0.0
+MCP_HTTP_PORT=3000 MCP_BEARER_TOKEN=$(openssl rand -hex 32) npx -y @ellamaxine/actual-budget-mcp@1.0.0
 # actual-budget-mcp: MCP over HTTP at http://127.0.0.1:3000/mcp (bearer token required)
 ```
 
@@ -126,11 +126,18 @@ MCP_HTTP_PORT=3000 MCP_BEARER_TOKEN=$(openssl rand -hex 32) npx -y actual-budget
 ## Run
 
 ```bash
-npx -y actual-budget-mcp@1.0.0
+npx -y @ellamaxine/actual-budget-mcp@1.0.0
 ```
+
+The unscoped `actual-budget-mcp` on npm is a different project. Straight from GitHub, without npm's registry: `npx -y github:EllaMaxine/actual-budget-mcp#v1.0.0`.
+MCP clients that read the [MCP registry](https://registry.modelcontextprotocol.io) find it as `io.github.EllaMaxine/actual-budget-mcp`.
+Each [release](https://github.com/EllaMaxine/actual-budget-mcp/releases) names the `@actual-app/api` version it pins, which should match your Actual server's version.
 
 Pins `@actual-app/api` 26.12.0 and its direct dependencies exactly; a clone with `npm ci` also pins every transitive one (`npm-shrinkwrap.json`). Needs Node 22 or later.
 
 `node check.mjs` (with the variables set) calls every read tool and prints counts and yes/no checks, never values: to compare with Actual, and to cross-check the tools against `actual_snapshot`.
 It always runs the server with `ACTUAL_READ_ONLY=1`, so it cannot write to the budget.
 Tests: `npm test`. The write tools, resources and prompts are tested against Actual's own engine on a throwaway local budget (no server needed); the call path in `server.js` (sync, warnings, retry, timeout, cancellation, shutdown) against a fake api.
+
+To release: `npm version <version> --no-git-tag-version`, the same version twice in `server.json` (`npm test` checks they agree), merge, then push a tag `v<version>`.
+The `release` workflow tests that commit, publishes it to npm with provenance (secret `NPM_TOKEN`), makes the GitHub release and publishes `server.json` to the MCP registry. An npm version can never be published again, so a fix needs a new version.

@@ -1,0 +1,65 @@
+# Pushing a tag vX.Y.Z (matching the version in package.json and server.json) tests it, publishes it to npm,
+# makes a GitHub release that names the pinned @actual-app/api version, and lists it in the MCP registry.
+# Needs the repository secret NPM_TOKEN (an npm automation token that can publish @ellamaxine/actual-budget-mcp).
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write # the GitHub release
+  id-token: write # npm provenance and the MCP registry login
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.21
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # actions/checkout cannot fetch SHA-256 repositories (actions/checkout#1843), so plain git checks out the commit
+      - name: Check out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            fetch --depth=1 "https://github.com/${{ github.repository }}" "${{ github.sha }}"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Tag matches the version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "tag $GITHUB_REF_NAME, package.json says $version"; exit 1; }
+      - run: npm ci && npm test
+      - name: Publish to npm
+        run: npm publish --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: GitHub release
+        run: |
+          api=$(node -p 'require("./package.json").dependencies["@actual-app/api"]')
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --notes "Pins \`@actual-app/api\` $api: use it with Actual server $api (API keys need 26.12 or newer).
+
+          \`\`\`bash
+          npx -y @ellamaxine/actual-budget-mcp@${GITHUB_REF_NAME#v}
+          \`\`\`"
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+      - name: Publish to the MCP registry
+        run: ./mcp-publisher login github-oidc && ./mcp-publisher publish

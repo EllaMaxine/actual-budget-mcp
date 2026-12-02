@@ -1,0 +1,29 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.EllaMaxine/actual-budget-mcp",
+  "title": "Actual Budget",
+  "description": "Read and update an Actual Budget: accounts, transactions, budget, categories, payees, rules",
+  "repository": {
+    "url": "https://github.com/EllaMaxine/actual-budget-mcp",
+    "source": "github",
+    "id": "1479757668"
+  },
+  "version": "1.0.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@ellamaxine/actual-budget-mcp",
+      "version": "1.0.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        { "name": "ACTUAL_SERVER_URL", "description": "The Actual server's address", "isRequired": true },
+        { "name": "ACTUAL_SYNC_ID", "description": "The budget's sync ID (Actual › Settings › Advanced)", "isRequired": true },
+        { "name": "ACTUAL_API_KEY", "description": "API key from Actual › Settings › Security (Actual 26.12+); or set ACTUAL_SESSION_TOKEN or ACTUAL_PASSWORD instead", "isSecret": true },
+        { "name": "ACTUAL_SESSION_TOKEN", "description": "Session token, for a server that logs in with OpenID", "isSecret": true },
+        { "name": "ACTUAL_PASSWORD", "description": "The server password", "isSecret": true },
+        { "name": "ACTUAL_ENCRYPTION_PASSWORD", "description": "Only for an end-to-end encrypted budget", "isSecret": true },
+        { "name": "ACTUAL_READ_ONLY", "description": "1 hides the write tools" }
+      ]
+    }
+  ]
+}
