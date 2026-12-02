@@ -32,7 +32,11 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
     (ready ??= (async () => {
       // The decrypted budget lives here: private to this user.
       mkdirSync(budget.dataDir, { recursive: true, mode: 0o700 });
-      chmodSync(budget.dataDir, 0o700); // mode only applies when mkdir creates it; an existing folder may be open
+      try {
+        chmodSync(budget.dataDir, 0o700); // mode only applies when mkdir creates it; an existing folder may be open
+      } catch (e) {
+        console.error(`Could not make ${budget.dataDir} private (${e.code ?? e.message}); using it as it is.`);
+      }
       await api.init({ dataDir: budget.dataDir, verbose: false, serverURL: budget.serverURL, ...login.auth });
       await api.downloadBudget(budget.syncId, budget.encryptionPassword ? { password: budget.encryptionPassword } : undefined);
     })().catch((e) => {
@@ -48,7 +52,8 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
     if (e?.name === "AbortError") return "Cancelled by the client before it ran; nothing was read or written.";
     if (e?.name !== "TimeoutError") return explainError(login.method, e);
     return `No answer within ${timeoutMs / 1000} s: Actual's server or the sync is not responding, or an earlier call still is.` +
-      (write ? " A write may still be applied when it finishes: read it back before trying again." : " Try again later.");
+      (e.notRun ? " It was not run; nothing was read or written. Try again later."
+        : write ? " A write may still be applied when it finishes: read it back before trying again." : " Try again later.");
   };
 
   // The one path: wait for the queue, skip if the client cancelled meanwhile, open and sync, run fn(today), and after a write
@@ -116,7 +121,7 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
   // Lets the running call finish, then closes the budget if it was opened (which also signs a password session out).
   const stop = () => {
     stopping = true;
-    return serial(() => ready?.then(() => api.shutdown(), () => {}));
+    return serial(() => ready?.then(() => api.shutdown(), () => {}), { skippable: false });
   };
 
   return { buildServer, run, stop };
