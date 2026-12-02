@@ -138,7 +138,7 @@ test("prompt monthly review: a young budget is averaged over the months it has, 
 
 test("prompt where did the money go: by category, payees and largest payments; or inside one category", async () => {
   const text = await whereMoneyWent(api, { start: m(-3), end: month }, today);
-  assert.match(text, new RegExp(`^Spent from ${m(-3)}-01 to ${month}-\\d\\d: 3,934\\.00 in 15 payments$`, "m"));
+  assert.match(text, new RegExp(`^Spent from ${m(-3)}-01 to ${month}-\\d\\d: 3,934\\.00 in 14 payments$`, "m"));
   assert.match(text, /^- Rent: 3,200\.00 \(81%\)$/m);
   assert.match(text, /^Top payees:\n- Landlord: 3,200\.00/m);
   const inside = await whereMoneyWent(api, { start: month, category: "groceries" }, today);

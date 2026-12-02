@@ -49,7 +49,7 @@ const payment = (money, r) => `${r.date} ${r.payee ?? r.transfer_account ?? "no 
 
 // Monthly review: the budget summary, spending per category against the 3 months before, and payments that stand out.
 export async function monthlyReview(api, { month } = {}, today = new Date()) {
-  month ??= day(today).slice(0, 7);
+  month ||= day(today).slice(0, 7);
   const first = addMonths(month, -3);
   const { money, rows } = await spendingRows(api, `${first}-01`, lastDay(month), today);
   const now = rows.filter((r) => r.date.startsWith(month));
@@ -98,13 +98,14 @@ export async function monthlyReview(api, { month } = {}, today = new Date()) {
 export async function whereMoneyWent(api, { start, end, category } = {}, today = new Date()) {
   const thisMonth = day(today).slice(0, 7);
   const from = !start ? `${thisMonth}-01` : MONTH.test(start) ? `${start}-01` : start;
-  const to = !end ? (start && MONTH.test(start) ? lastDay(start) : day(today)) : MONTH.test(end) ? lastDay(end) : end;
+  const to = !end ? (start && MONTH.test(start) ? lastDay(start) : from > day(today) ? lastDay(from.slice(0, 7)) : day(today)) : MONTH.test(end) ? lastDay(end) : end;
   if (!DATE.test(from) || !DATE.test(to)) throw new Error("start and end are YYYY-MM-DD or YYYY-MM.");
   if (from > to) throw new Error(`start ${from} is after end ${to}.`);
-  const cat = category ? lookup(await api.getCategories(), category, "category", "actual_categories") : null;
+  const cat = category?.trim() ? lookup(await api.getCategories(), category, "category", "actual_categories") : null;
   const { money, rows } = await spendingRows(api, from, to, today, cat?.id);
   const total = rows.reduce((n, r) => n + r.spent, 0);
-  const lines = [`Spent from ${from} to ${to}${cat ? ` in ${cat.name}` : ""}: ${money(total).text} in ${rows.length} payment${rows.length === 1 ? "" : "s"}`];
+  const count = rows.filter((r) => r.spent > 0).length;
+  const lines = [`Spent from ${from} to ${to}${cat ? ` in ${cat.name}` : ""}: ${money(total).text} in ${count} payment${count === 1 ? "" : "s"}`];
   const groups = cat ? byKey(rows, (r) => r.payee ?? r.transfer_account ?? "no payee") : byKey(rows, (r) => r.category ?? "Uncategorized");
   lines.push("", cat ? "By payee:" : "By category:");
   for (const [k, v] of groups.slice(0, 15)) lines.push(`- ${k}: ${money(v).text}${share(v, total)}`);
@@ -126,7 +127,7 @@ export async function whereMoneyWent(api, { start, end, category } = {}, today =
 // What is left to spend per category this month (or the month given), overspent and nearly used up first.
 export async function budgetCheck(api, { month } = {}, today = new Date()) {
   const current = day(today).slice(0, 7);
-  month ??= current;
+  month ||= current;
   const { money } = await moneyFormat(api);
   const r = await budgetMonth.run(api, { month }, today);
   const cats = r.groups.filter((g) => !g.income).flatMap((g) => g.categories.map((c) => ({ ...c, group: g.name })));
@@ -151,8 +152,9 @@ export async function budgetCheck(api, { month } = {}, today = new Date()) {
   ].join("\n");
 }
 
-const month = z.string().regex(MONTH, "YYYY-MM").optional().describe("YYYY-MM (default this month)");
-const when = z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/, "YYYY-MM-DD or YYYY-MM").optional();
+// "" counts as left out: some clients send unfilled prompt arguments as empty strings.
+const month = z.string().regex(MONTH, "YYYY-MM").or(z.literal("")).optional().describe("YYYY-MM (default this month)");
+const when = z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/, "YYYY-MM-DD or YYYY-MM").or(z.literal("")).optional();
 export const PROMPTS = [
   {
     name: "monthly_review",
