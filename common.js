@@ -51,9 +51,10 @@ export function page(items, limit, offset) {
 
 // Finds a row by id, or by name ignoring case. Throws a message a model can act on, also when a name is ambiguous.
 export function lookup(rows, idOrName, what, tool) {
-  const byId = rows.find((r) => r.id === idOrName);
+  const key = String(idOrName).trim();
+  const byId = rows.find((r) => r.id === key);
   if (byId) return byId;
-  const want = String(idOrName).toLowerCase();
+  const want = key.toLowerCase();
   const hits = rows.filter((r) => r.name?.toLowerCase() === want);
   if (hits.length > 1) throw new Error(`More than one ${what} is named "${idOrName}" (ids ${hits.map((r) => r.id).join(", ")}); pass one id.`);
   if (!hits.length) throw new Error(`No ${what} with the id or name "${idOrName}". ${tool} lists them.`);
