@@ -22,10 +22,12 @@ export function httpConfig(argv, env) {
   const on = argv.includes("--http") || !!env.MCP_HTTP_PORT;
   if (!on) return { http: false };
   const errors = [];
-  const port = env.MCP_HTTP_PORT ? Number(env.MCP_HTTP_PORT) : DEFAULT_PORT;
+  const rawPort = (env.MCP_HTTP_PORT ?? "").trim();
+  const port = rawPort ? (/^\d+$/.test(rawPort) ? Number(rawPort) : NaN) : DEFAULT_PORT;
   if (!Number.isInteger(port) || port < 0 || port > 65535) errors.push(`MCP_HTTP_PORT must be a port number (0-65535), not "${env.MCP_HTTP_PORT}"`);
-  const token = env.MCP_BEARER_TOKEN ?? "";
+  const token = (env.MCP_BEARER_TOKEN ?? "").trim();
   if (!token) errors.push("MCP_BEARER_TOKEN is required for HTTP (there is no unauthenticated mode)");
+  else if (/\s/.test(token)) errors.push("MCP_BEARER_TOKEN must not contain spaces or line breaks");
   else if (token.length < MIN_TOKEN_LENGTH) errors.push(`MCP_BEARER_TOKEN is too short; use at least ${MIN_TOKEN_LENGTH} characters, e.g. from: openssl rand -hex 32`);
   const host = env.MCP_HTTP_HOST || "127.0.0.1";
   if (errors.length) return { errors };
