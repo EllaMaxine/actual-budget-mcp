@@ -27,6 +27,7 @@ const NOTHING_WRITTEN = new Set(["preview", "unchanged", "not_written"]);
 // budget: {dataDir, serverURL, syncId, encryptionPassword}; login: from pickLogin. Returns {buildServer, run, stop}.
 export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }) {
   let ready; // the first call opens the budget; a failed start is retried by the next call
+  let stopping = false; // set by stop(): calls queued after it are refused, not run on a closed budget
   const open = () =>
     (ready ??= (async () => {
       // The decrypted budget lives here: private to this user.
@@ -52,9 +53,11 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
 
   // The one path: wait for the queue, skip if the client cancelled meanwhile, open and sync, run fn(today), and after a write
   // that wrote something sync again, so the change has reached the server when the answer says so. Throws an Error carrying the fix.
-  const run = (fn, { write = false, signal } = {}) =>
-    serial(async () => {
-      signal?.throwIfAborted();
+  const run = (fn, { write = false, signal } = {}) => {
+    if (stopping) return Promise.reject(new Error("The server is shutting down; nothing was read or written."));
+    return serial(async () => {
+      // not throwIfAborted(): the SDK aborts with the client's reason, which may be a plain string
+      if (signal?.aborted) throw Object.assign(new Error("cancelled"), { name: "AbortError" });
       await open();
       await api.sync();
       let result = await fn(new Date());
@@ -69,6 +72,7 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
     }).catch((e) => {
       throw new Error(failure(e, write));
     });
+  };
 
   // A tool answers JSON text; a failure is isError with the fix. Resources and prompts answer text; a failure is an MCP error.
   const tool = (fn, write, extra) =>
@@ -110,7 +114,10 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
   }
 
   // Lets the running call finish, then closes the budget if it was opened (which also signs a password session out).
-  const stop = () => serial(() => ready?.then(() => api.shutdown(), () => {}));
+  const stop = () => {
+    stopping = true;
+    return serial(() => ready?.then(() => api.shutdown(), () => {}));
+  };
 
   return { buildServer, run, stop };
 }
