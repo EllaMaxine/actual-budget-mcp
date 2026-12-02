@@ -21,9 +21,27 @@
     "actual-budget-mcp": "index.js"
   },
   "files": [
-    "*.js",
-    "!*.test.js",
-    "check.mjs"
+    "index.js",
+    "server.js",
+    "http.js",
+    "auth.js",
+    "writes.js",
+    "common.js",
+    "accounts.js",
+    "transactions.js",
+    "budget-month.js",
+    "categories.js",
+    "payees.js",
+    "resources.js",
+    "prompts.js",
+    "snapshot.js",
+    "add-transaction.js",
+    "add-transfer.js",
+    "set-category.js",
+    "set-budget.js",
+    "create-rule.js",
+    "check.mjs",
+    "npm-shrinkwrap.json"
   ],
   "license": "MIT",
   "engines": {
