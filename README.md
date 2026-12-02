@@ -133,4 +133,4 @@ Pins `@actual-app/api` 26.12.0 and its direct dependencies exactly; a clone with
 
 `node check.mjs` (with the variables set) calls every read tool and prints counts and yes/no checks, never values: to compare with Actual, and to cross-check the tools against `actual_snapshot`.
 It always runs the server with `ACTUAL_READ_ONLY=1`, so it cannot write to the budget.
-Tests: `npm test`. The write tools, resources and prompts are tested against Actual's own engine on a throwaway local budget (no server needed).
+Tests: `npm test`. The write tools, resources and prompts are tested against Actual's own engine on a throwaway local budget (no server needed); the call path in `server.js` (sync, warnings, retry, timeout, cancellation, shutdown) against a fake api.

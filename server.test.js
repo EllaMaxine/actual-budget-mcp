@@ -1,0 +1,138 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { makeServer } from "./server.js";
+
+const login = { method: "API key", auth: { sessionToken: "k" } };
+
+// A fake api that counts what the pipeline does. failInit: how many opens fail first; failSync: which sync calls throw (1-based).
+function setup({ failInit = 0, failSync = [], timeoutMs, readOnly = false } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "abm-server-"));
+  const calls = { init: 0, download: 0, sync: 0, shutdown: 0 };
+  const api = {
+    calls,
+    init: async () => {
+      calls.init++;
+      if (failInit-- > 0) throw new Error("server offline");
+    },
+    downloadBudget: async () => void calls.download++,
+    sync: async () => {
+      calls.sync++;
+      if (failSync.includes(calls.sync)) throw new Error("network down");
+    },
+    shutdown: async () => void calls.shutdown++,
+    getAccounts: async () => [],
+    getAccountBalance: async () => 0,
+    getPreferences: async () => ({}),
+  };
+  const budget = { dataDir: join(dir, "cache"), serverURL: "http://x", syncId: "s" };
+  const s = makeServer({ api, budget, login, readOnly, timeoutMs });
+  return { ...s, api, calls, budget, done: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+test("a read opens once, syncs before each call, and creates a private cache folder", async () => {
+  const s = setup();
+  assert.equal(await s.run(async () => "a"), "a");
+  assert.equal(await s.run(async () => "b"), "b");
+  assert.deepEqual(s.calls, { init: 1, download: 1, sync: 2, shutdown: 0 });
+  assert.equal(statSync(s.budget.dataDir).mode & 0o777, 0o700);
+  s.done();
+});
+
+test("a failed open is retried by the next call", async () => {
+  const s = setup({ failInit: 1 });
+  await assert.rejects(s.run(async () => "x"), /server offline/);
+  assert.equal(await s.run(async () => "ok"), "ok");
+  assert.equal(s.calls.init, 2);
+  s.done();
+});
+
+test("a write syncs again only when it wrote something", async () => {
+  const s = setup();
+  for (const status of ["preview", "unchanged", "not_written"]) await s.run(async () => ({ status }), { write: true });
+  assert.equal(s.calls.sync, 3);
+  await s.run(async () => ({ status: "written" }), { write: true });
+  assert.equal(s.calls.sync, 5);
+  s.done();
+});
+
+test("a sync failing after a write is a warning on the written answer, not an error; never on a preview", async () => {
+  const s = setup({ failSync: [2, 4] });
+  const w = await s.run(async () => ({ status: "written" }), { write: true });
+  assert.equal(w.status, "written");
+  assert.match(w.sync_warning, /Written locally, not yet synced.*network down.*Do not add it again/);
+  const p = await s.run(async () => ({ status: "preview" }), { write: true });
+  assert.equal(p.sync_warning, undefined);
+  s.done();
+});
+
+test("a call the client cancelled while queued never runs", async () => {
+  const s = setup();
+  const ctl = new AbortController();
+  ctl.abort();
+  let ran = false;
+  await assert.rejects(s.run(async () => (ran = true), { signal: ctl.signal }), /Cancelled by the client before it ran/);
+  assert.equal(ran, false);
+  assert.equal(s.calls.sync, 0);
+  s.done();
+});
+
+test("a stuck call times out with advice; a write warns it may still land", async () => {
+  const s = setup({ timeoutMs: 20 });
+  let release;
+  const stuck = s.run(() => new Promise((r) => (release = r)), { write: true });
+  await assert.rejects(stuck, /No answer within 0.02 s.*A write may still be applied/);
+  await assert.rejects(s.run(async () => "late"), /No answer within 0.02 s.*Try again later/);
+  release({ status: "preview" });
+  s.done();
+});
+
+test("stop waits for the running call, then closes an opened budget; an unopened one is left alone", async () => {
+  const unopened = setup();
+  await unopened.stop();
+  assert.equal(unopened.calls.shutdown, 0);
+  unopened.done();
+
+  const s = setup();
+  const order = [];
+  const call = s.run(async () => {
+    await new Promise((r) => setTimeout(r, 10));
+    order.push("call");
+  });
+  await Promise.all([call, s.stop().then(() => order.push("stop"))]);
+  assert.deepEqual(order, ["call", "stop"]);
+  assert.equal(s.calls.shutdown, 1);
+  s.done();
+});
+
+async function client(server) {
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const c = new Client({ name: "test", version: "0" });
+  await Promise.all([server.connect(a), c.connect(b)]);
+  return c;
+}
+
+test("over MCP: read-only hides the write tools; a tool answers JSON, a failure is isError with the fix", async () => {
+  const ro = setup({ readOnly: true, failInit: 1 });
+  const c = await client(ro.buildServer());
+  const names = (await c.listTools()).tools.map((t) => t.name);
+  assert.ok(names.includes("actual_accounts") && names.includes("actual_snapshot"));
+  assert.ok(!names.some((n) => n.startsWith("actual_add_") || n.startsWith("actual_set_") || n === "actual_create_rule"));
+  const failed = await c.callTool({ name: "actual_accounts", arguments: {} });
+  assert.equal(failed.isError, true);
+  assert.match(failed.content[0].text, /server offline/);
+  const ok = await c.callTool({ name: "actual_accounts", arguments: {} });
+  assert.equal(JSON.parse(ok.content[0].text).accounts.length, 0);
+  await c.close();
+  ro.done();
+
+  const rw = setup();
+  const c2 = await client(rw.buildServer());
+  assert.ok((await c2.listTools()).tools.some((t) => t.name === "actual_add_transaction"));
+  await c2.close();
+  rw.done();
+});

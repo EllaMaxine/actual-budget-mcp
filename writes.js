@@ -30,10 +30,16 @@ export function gate(tool, plan, confirm, preview) {
   };
 }
 
-// Transactions (split parents and parts too) by id, in the order asked; throws naming any id Actual does not have.
-export async function transactionsById(api, ids) {
+// Transactions (split parents and parts too) by id, in one query, as a Map; ids Actual does not have are left out.
+export async function findById(api, ids) {
+  if (!ids.length) return new Map();
   const { data } = await api.aqlQuery(api.q("transactions").filter({ id: { $oneof: ids } }).select("*").options({ splits: "all" }));
-  const byId = new Map(data.map((t) => [t.id, t]));
+  return new Map(data.map((t) => [t.id, t]));
+}
+
+// Transactions by id, in the order asked; throws naming any id Actual does not have.
+export async function transactionsById(api, ids) {
+  const byId = await findById(api, ids);
   const missing = ids.filter((id) => !byId.has(id));
   if (missing.length) throw new Error(`No transaction with the id ${missing.join(", ")}. actual_transactions finds them.`);
   return ids.map((id) => byId.get(id));
