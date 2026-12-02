@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { lookup, moneyFormat } from "./common.js";
-import { describe, gate, names, transactionsById } from "./writes.js";
+import { describe, findById, gate, names, transactionsById } from "./writes.js";
 
 export const name = "actual_set_transaction_category";
 export const description =
@@ -23,15 +23,16 @@ export async function run(api, args) {
   const offbudget = new Set(n.accounts.filter((a) => a.offbudget).map((a) => a.id));
   const rows = await transactionsById(api, ids);
 
+  // the other side of each transfer, in one query: only a transfer that leaves the budget may have a category
+  const others = await findById(api, rows.filter((t) => t.transfer_id).map((t) => t.transfer_id)).catch(() => new Map());
   const problems = [];
   for (const t of rows) {
     if (t.is_parent) problems.push(`${t.id} is a split; change its parts (actual_transactions lists them with split_of ${t.id})`);
     else if (offbudget.has(t.account)) problems.push(`${t.id} is in the off-budget account "${n.account.get(t.account)}", which has no categories`);
     else if (t.transfer_id) {
-      // the other side of a transfer: read it to see whether it leaves the budget (only then may it have a category)
-      const [other] = await transactionsById(api, [t.transfer_id]).catch(() => [null]);
-      if (other && !offbudget.has(other.account))
-        problems.push(`${t.id} is a transfer between two on-budget accounts, which has no category`);
+      const other = others.get(t.transfer_id);
+      if (!other) problems.push(`${t.id} is a transfer whose other side cannot be read; check it in Actual`);
+      else if (!offbudget.has(other.account)) problems.push(`${t.id} is a transfer between two on-budget accounts, which has no category`);
     }
   }
   if (problems.length) throw new Error(`Nothing changed: ${problems.join("; ")}.`);

@@ -8,16 +8,14 @@ import { search } from "./transactions.js";
 
 const MONTH = /^\d{4}-\d{2}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const pad = (n) => String(n).padStart(2, "0");
 // month + k months, as YYYY-MM
 export const addMonths = (month, k) => {
   const [y, m] = month.split("-").map(Number);
-  const d = new Date(y, m - 1 + k, 1);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  return day(new Date(y, m - 1 + k, 1)).slice(0, 7);
 };
 const lastDay = (month) => {
   const [y, m] = month.split("-").map(Number);
-  return `${month}-${pad(new Date(y, m, 0).getDate())}`;
+  return day(new Date(y, m, 0));
 };
 const median = (xs) => {
   const s = [...xs].sort((a, b) => a - b);

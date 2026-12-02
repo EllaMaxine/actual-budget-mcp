@@ -24,7 +24,7 @@ const err = (message, code) => Object.assign(new Error(message), { code });
 
 test("auth refusals name the method and the fix, and keep Actual's message", () => {
   const m = "Authentication failed: invalid or expired session token";
-  assert.equal(explainError("API key", err(m, "token-expired")), `Actual refused the API key: create a new one in Actual › Settings › Security › API keys and update ACTUAL_API_KEY where the bridge runs (in the assistant: Settings › Accounts). Actual said: ${m}`);
+  assert.equal(explainError("API key", err(m, "token-expired")), `Actual refused the API key: create a new one in Actual › Settings › Security › API keys and update ACTUAL_API_KEY in your MCP client's config for this server. Actual said: ${m}`);
   assert.match(explainError("session token", err(m, "token-expired")), /^Actual refused the session token: it may have expired; .*ACTUAL_SESSION_TOKEN.*Actual said: Authentication failed/);
   const p = explainError("password", err("Authentication failed: invalid-password", "invalid-password"));
   assert.match(p, /^Actual refused the password: .*ACTUAL_PASSWORD.*only accepts an API key or a session token\. Actual said: Authentication failed: invalid-password$/);

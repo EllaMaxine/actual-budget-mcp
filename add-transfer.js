@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { day, lookup, moneyFormat } from "./common.js";
+import { day, isoDate, lookup, moneyFormat } from "./common.js";
 import { describe, gate, names, openAccount, readBack, sameDayAmount } from "./writes.js";
 
 export const name = "actual_add_transfer";
@@ -12,7 +12,7 @@ export const inputSchema = {
   from_account: z.string().describe("Account the money leaves: id or exact name (any case)."),
   to_account: z.string().describe("Account the money goes to: id or exact name (any case)."),
   amount: z.number().int().min(1).describe("Cents moved, positive (5000 moves 50,00)."),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD").optional().describe("YYYY-MM-DD (default today)."),
+  date: isoDate.optional().describe("YYYY-MM-DD (default today)."),
   category: z.string().optional().describe("Only for a transfer from an on-budget to an off-budget account (it counts as spending): category id or exact name."),
   notes: z.string().optional(),
   confirm: z.string().optional().describe("The confirm token from this tool's previous answer, to add despite a possible duplicate."),

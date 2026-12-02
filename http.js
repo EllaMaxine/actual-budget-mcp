@@ -8,12 +8,19 @@ export const MIN_TOKEN_LENGTH = 16;
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"]);
 
 // Returns run(fn): runs fn after every fn passed before it has settled, so calls never overlap (over HTTP, requests arrive together).
-export function oneAtATime() {
+// A caller that waits (queued plus running) longer than timeoutMs gets a TimeoutError, but the queue itself still waits for fn to
+// settle: a stuck call never lets the next one overlap it, it only stops leaving its callers hanging.
+export function oneAtATime(timeoutMs = Infinity) {
   let queue = Promise.resolve();
   return (fn) => {
     const run = queue.then(() => fn());
     queue = run.catch(() => {});
-    return run;
+    if (!Number.isFinite(timeoutMs)) return run;
+    let timer;
+    const late = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Object.assign(new Error(`timed out after ${timeoutMs / 1000} s`), { name: "TimeoutError" })), timeoutMs);
+    });
+    return Promise.race([run, late]).finally(() => clearTimeout(timer));
   };
 }
 

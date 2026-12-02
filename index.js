@@ -1,23 +1,18 @@
 #!/usr/bin/env node
+// Entry point: reads the environment, then serves the MCP server (server.js) over stdio or HTTP.
 // stdout is the MCP stream: everything the libraries log goes to stderr.
 for (const m of ["log", "info", "warn", "debug"]) console[m] = console.error;
 
-import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+// Imported after the console is redirected, so nothing a library logs while loading reaches stdout.
 const api = await import("@actual-app/api");
-const { McpServer } = await import("@modelcontextprotocol/sdk/server/mcp.js");
 const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
-const { snapshot } = await import("./snapshot.js");
-const load = (files) => Promise.all(files.map((f) => import(`./${f}.js`)));
-const tools = await load(["accounts", "transactions", "budget-month", "categories", "payees"]);
-const writeTools = await load(["add-transaction", "add-transfer", "set-category", "set-budget", "create-rule"]);
-const { METHODS, pickLogin, startupMissing, explainError } = await import("./auth.js");
+const { METHODS, pickLogin, startupMissing } = await import("./auth.js");
 const { readOnly } = await import("./writes.js");
-const { httpConfig, oneAtATime, startHttp } = await import("./http.js");
-const { RESOURCES } = await import("./resources.js");
-const { PROMPTS } = await import("./prompts.js");
+const { httpConfig, startHttp } = await import("./http.js");
+const { makeServer } = await import("./server.js");
 
 const env = process.env;
 const missing = startupMissing(env);
@@ -34,91 +29,17 @@ const mode = readOnly(env.ACTUAL_READ_ONLY);
 if (mode.warning) console.error(`actual-budget-mcp: ${mode.warning}`);
 console.error(`actual-budget-mcp: ${mode.readOnly ? "read-only, write tools hidden (ACTUAL_READ_ONLY)" : "write tools on; ACTUAL_READ_ONLY=1 hides them"}`);
 
-let ready; // the first call opens the budget; a failed start is retried by the next call
-function open() {
-  ready ??= (async () => {
-    const dataDir = join(env.HOME || homedir(), "budget");
-    mkdirSync(dataDir, { recursive: true });
-    await api.init({
-      dataDir,
-      verbose: false,
-      serverURL: env.ACTUAL_SERVER_URL,
-      ...login.auth,
-    });
-    await api.downloadBudget(env.ACTUAL_SYNC_ID, env.ACTUAL_ENCRYPTION_PASSWORD ? { password: env.ACTUAL_ENCRYPTION_PASSWORD } : undefined);
-  })().catch((e) => {
-    ready = undefined;
-    throw e;
-  });
-  return ready;
-}
-
-// One tool call at a time: calls share one open budget, and clients send calls in parallel, so a sync must not run in the middle of
-// another call's reads or writes (or between a write and its read-back).
-const serial = oneAtATime();
-
-// Opens and syncs the budget, then answers fn's result as JSON text; errors come back as isError with the fix.
-// A write syncs again afterwards, so the change has reached the server when the answer says it was written.
-const answer = (fn, write = false) => serial(async () => {
-  try {
-    await open();
-    await api.sync();
-    let result = await fn(new Date());
-    if (write) {
-      try {
-        await api.sync();
-      } catch (e) {
-        result = { ...result, sync_warning: `Written locally, not yet synced to the server (${e.message}); it syncs on the next call. Do not add it again.` };
-      }
-    }
-    return { content: [{ type: "text", text: JSON.stringify(result) }] };
-  } catch (e) {
-    return { isError: true, content: [{ type: "text", text: explainError(login.method, e) }] };
-  }
+const { buildServer, stop: closeBudget } = makeServer({
+  api,
+  login,
+  readOnly: mode.readOnly,
+  budget: {
+    dataDir: env.ACTUAL_DATA_DIR || join(env.HOME || homedir(), ".cache", "actual-budget-mcp"),
+    serverURL: env.ACTUAL_SERVER_URL,
+    syncId: env.ACTUAL_SYNC_ID,
+    encryptionPassword: env.ACTUAL_ENCRYPTION_PASSWORD,
+  },
 });
-
-// The same for a resource or a prompt, which answer text: a failure becomes an MCP error carrying the fix.
-const withBudget = (fn) => serial(async () => {
-  try {
-    await open();
-    await api.sync();
-    return await fn(new Date());
-  } catch (e) {
-    throw new Error(explainError(login.method, e));
-  }
-});
-
-// The MCP server with every tool, resource and prompt registered. Over HTTP each request gets its own (it holds no budget state); stdio uses one.
-function buildServer() {
-  const server = new McpServer({ name: "actual-budget-mcp", version: "1.0.0" });
-  server.registerTool(
-    "actual_snapshot",
-    {
-      description: "Read-only snapshot of the whole Actual budget (accounts, categories, all transactions, this month's budgets) as JSON.",
-      annotations: { readOnlyHint: true },
-    },
-    () => answer((today) => snapshot(api, today)),
-  );
-  for (const t of tools)
-    server.registerTool(t.name, { description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true } }, (args) =>
-      answer((today) => t.run(api, args, today)),
-    );
-  if (!mode.readOnly)
-    for (const t of writeTools)
-      server.registerTool(t.name, { description: t.description, inputSchema: t.inputSchema, annotations: t.annotations }, (args) =>
-        answer((today) => t.run(api, args, today), true),
-      );
-  for (const r of RESOURCES)
-    server.registerResource(r.name, r.uri, { title: r.title, description: r.description, mimeType: "text/plain" }, async (uri) => ({
-      contents: [{ uri: uri.href, mimeType: "text/plain", text: await withBudget((today) => r.read(api, today)) }],
-    }));
-  for (const p of PROMPTS)
-    server.registerPrompt(p.name, { title: p.title, description: p.description, argsSchema: p.argsSchema }, async (args) => ({
-      description: p.description,
-      messages: [{ role: "user", content: { type: "text", text: await withBudget((today) => p.build(api, args, today)) } }],
-    }));
-  return server;
-}
 
 if (http.http) {
   const log = (m) => console.error(`actual-budget-mcp: ${m}`);
@@ -133,3 +54,15 @@ if (http.http) {
 } else {
   await buildServer().connect(new StdioServerTransport());
 }
+
+// On SIGINT, SIGTERM or (stdio) the client closing stdin: let the running call finish, then close the budget.
+// Gives up after 10 s.
+let stopping = false;
+async function stop() {
+  if (stopping) return;
+  stopping = true;
+  await Promise.race([closeBudget(), new Promise((r) => setTimeout(r, 10_000).unref())]).catch(() => {});
+  process.exit(0);
+}
+for (const s of ["SIGINT", "SIGTERM"]) process.on(s, stop);
+if (!http.http) process.stdin.on("end", stop);

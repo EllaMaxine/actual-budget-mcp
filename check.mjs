@@ -14,7 +14,7 @@ createInterface({ input: p.stdout }).on("line", (l) => {
   waiting.get(m.id)?.(m);
   waiting.delete(m.id);
 });
-p.on("exit", (c) => { if (waiting.size) { console.log(`bridge exited with code ${c} before answering`); process.exit(1); } });
+p.on("exit", (c) => { if (waiting.size) { console.log(`server exited with code ${c} before answering`); process.exit(1); } });
 const send = (o) => p.stdin.write(JSON.stringify(o) + "\n");
 const call = (id, method, params) => new Promise((res) => { waiting.set(id, res); send({ jsonrpc: "2.0", id, method, params }); });
 
@@ -55,7 +55,7 @@ if (s) {
   const ids = new Set(s.accounts.map((a) => a.id));
   console.log("accounts:", s.accounts.length, "categories:", s.categories.length, "transactions:", s.transactions.length);
   const future = s.transactions.filter((t) => t.date > s.today).length;
-  console.log("transactions dated after today (expect 0; Actual's own count may include these, the bridge leaves them out):", future);
+  console.log("transactions dated after today (expect 0; Actual's own count may include these, the server leaves them out):", future);
   console.log("transfers with transfer_account:", s.transactions.filter((t) => t.transfer_account).length);
   console.log("rows without an account:", s.transactions.filter((t) => !t.account || !ids.has(t.account)).length);
   console.log("non-integer amounts:", s.transactions.filter((t) => !Number.isInteger(t.amount)).length);
