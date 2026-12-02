@@ -48,18 +48,20 @@ test("one at a time: a call starts after the previous one settled, also after a 
   assert.deepEqual(results.map((r) => r.status), ["fulfilled", "rejected", "fulfilled"]);
 });
 
-test("one at a time with a timeout: the caller gives up, the next call still waits for the stuck one", async () => {
+test("one at a time with a timeout: the caller gives up, the next call still waits for the stuck one and is then skipped", async () => {
   const serial = oneAtATime(20);
   const order = [];
   let release;
   const stuck = serial(() => new Promise((r) => (release = () => (order.push("stuck done"), r()))));
   const next = serial(async () => order.push("next ran"));
-  await assert.rejects(stuck, { name: "TimeoutError" });
-  await assert.rejects(next, { name: "TimeoutError" });
+  const mustRun = serial(async () => order.push("must run"), { skippable: false });
+  await assert.rejects(stuck, { name: "TimeoutError", notRun: false });
+  await assert.rejects(next, { name: "TimeoutError", notRun: true });
+  await assert.rejects(mustRun, { name: "TimeoutError", notRun: false });
   assert.deepEqual(order, []);
   release();
   assert.equal(await serial(async () => order.length), 2);
-  assert.deepEqual(order, ["stuck done", "next ran"]);
+  assert.deepEqual(order, ["stuck done", "must run"]);
 });
 
 // --- the HTTP server, in process, with a stand-in tool

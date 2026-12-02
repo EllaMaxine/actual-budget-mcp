@@ -1,6 +1,6 @@
 // The MCP server around one Actual budget: every tool, resource and prompt, and the one path every call takes
 // (queue, open, sync, run, sync after a write). Takes the api as a parameter, so tests pass a fake one.
-import { mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { explainError } from "./auth.js";
 import { oneAtATime } from "./http.js";
@@ -27,10 +27,16 @@ const NOTHING_WRITTEN = new Set(["preview", "unchanged", "not_written"]);
 // budget: {dataDir, serverURL, syncId, encryptionPassword}; login: from pickLogin. Returns {buildServer, run, stop}.
 export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }) {
   let ready; // the first call opens the budget; a failed start is retried by the next call
+  let stopping = false; // set by stop(): calls queued after it are refused, not run on a closed budget
   const open = () =>
     (ready ??= (async () => {
       // The decrypted budget lives here: private to this user.
       mkdirSync(budget.dataDir, { recursive: true, mode: 0o700 });
+      try {
+        chmodSync(budget.dataDir, 0o700); // mode only applies when mkdir creates it; an existing folder may be open
+      } catch (e) {
+        console.error(`Could not make ${budget.dataDir} private (${e.code ?? e.message}); using it as it is.`);
+      }
       await api.init({ dataDir: budget.dataDir, verbose: false, serverURL: budget.serverURL, ...login.auth });
       await api.downloadBudget(budget.syncId, budget.encryptionPassword ? { password: budget.encryptionPassword } : undefined);
     })().catch((e) => {
@@ -46,14 +52,17 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
     if (e?.name === "AbortError") return "Cancelled by the client before it ran; nothing was read or written.";
     if (e?.name !== "TimeoutError") return explainError(login.method, e);
     return `No answer within ${timeoutMs / 1000} s: Actual's server or the sync is not responding, or an earlier call still is.` +
-      (write ? " A write may still be applied when it finishes: read it back before trying again." : " Try again later.");
+      (e.notRun ? " It was not run; nothing was read or written. Try again later."
+        : write ? " A write may still be applied when it finishes: read it back before trying again." : " Try again later.");
   };
 
   // The one path: wait for the queue, skip if the client cancelled meanwhile, open and sync, run fn(today), and after a write
   // that wrote something sync again, so the change has reached the server when the answer says so. Throws an Error carrying the fix.
-  const run = (fn, { write = false, signal } = {}) =>
-    serial(async () => {
-      signal?.throwIfAborted();
+  const run = (fn, { write = false, signal } = {}) => {
+    if (stopping) return Promise.reject(new Error("The server is shutting down; nothing was read or written."));
+    return serial(async () => {
+      // not throwIfAborted(): the SDK aborts with the client's reason, which may be a plain string
+      if (signal?.aborted) throw Object.assign(new Error("cancelled"), { name: "AbortError" });
       await open();
       await api.sync();
       let result = await fn(new Date());
@@ -68,6 +77,7 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
     }).catch((e) => {
       throw new Error(failure(e, write));
     });
+  };
 
   // A tool answers JSON text; a failure is isError with the fix. Resources and prompts answer text; a failure is an MCP error.
   const tool = (fn, write, extra) =>
@@ -109,7 +119,10 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
   }
 
   // Lets the running call finish, then closes the budget if it was opened (which also signs a password session out).
-  const stop = () => serial(() => ready?.then(() => api.shutdown(), () => {}));
+  const stop = () => {
+    stopping = true;
+    return serial(() => ready?.then(() => api.shutdown(), () => {}), { skippable: false });
+  };
 
   return { buildServer, run, stop };
 }
