@@ -63,8 +63,14 @@ const answer = (fn, write = false) => oneAtATime(async () => {
   try {
     await open();
     await api.sync();
-    const result = await fn(new Date());
-    if (write) await api.sync();
+    let result = await fn(new Date());
+    if (write) {
+      try {
+        await api.sync();
+      } catch (e) {
+        result = { ...result, sync_warning: `Written locally, not yet synced to the server (${e.message}); it syncs on the next call. Do not add it again.` };
+      }
+    }
     return { content: [{ type: "text", text: JSON.stringify(result) }] };
   } catch (e) {
     return { isError: true, content: [{ type: "text", text: explainError(login.method, e) }] };

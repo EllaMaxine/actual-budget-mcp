@@ -39,7 +39,7 @@ export async function run(api, args, today = new Date()) {
   const duplicates = await sameDayAmount(api, account.id, date, amount);
   const plan = { account: account.id, date, amount, payee: payee?.id ?? null, new_payee: newPayee, category: category?.id ?? null, notes, duplicates: duplicates.map((t) => t.id) };
   if (duplicates.length || newPayee) {
-    const similar = newPayee ? n.payees.filter((p) => p.name && !p.transfer_acct && (p.name.toLowerCase().includes(newPayee.toLowerCase()) || newPayee.toLowerCase().includes(p.name.toLowerCase()))) : [];
+    const similar = newPayee ? n.payees.filter((p) => p.name && !p.transfer_acct && (p.name.toLowerCase().includes(newPayee.toLowerCase()) || (p.name.length >= 3 && newPayee.toLowerCase().includes(p.name.toLowerCase())))) : [];
     const stop = gate(name, plan, confirm, {
       currency,
       would_add: { date, amount: money(amount), account: account.name, account_id: account.id, payee: payee?.name ?? newPayee, payee_id: payee?.id ?? null, category: category?.name ?? null, category_id: category?.id ?? null, notes },
@@ -56,7 +56,7 @@ export async function run(api, args, today = new Date()) {
   if (!stored) return { status: "unknown", currency, id, warning: `Actual accepted the transaction but cannot find it by its id; check "${account.name}" in Actual before adding it again.` };
   const after = newPayee ? await names(api) : n;
   const changedByRules = ["category", "notes", "date", "amount"].filter((f) => (stored[f] ?? null) !== (tx[f] ?? null));
-  if (payee && stored.payee !== payee.id) changedByRules.push("payee");
+  if (payee ? stored.payee !== payee.id : newPayee && after.payee.get(stored.payee)?.toLowerCase() !== newPayee.toLowerCase()) changedByRules.push("payee");
   if (stored.account !== account.id) changedByRules.push("account");
   return {
     status: "written",
