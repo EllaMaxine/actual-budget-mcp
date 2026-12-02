@@ -48,7 +48,7 @@ test("one at a time: a call starts after the previous one settled, also after a 
   assert.deepEqual(results.map((r) => r.status), ["fulfilled", "rejected", "fulfilled"]);
 });
 
-test("one at a time with a timeout: the caller gives up, the next call still waits for the stuck one", async () => {
+test("one at a time with a timeout: the caller gives up, the next call still waits for the stuck one and is then skipped", async () => {
   const serial = oneAtATime(20);
   const order = [];
   let release;
@@ -58,8 +58,8 @@ test("one at a time with a timeout: the caller gives up, the next call still wai
   await assert.rejects(next, { name: "TimeoutError" });
   assert.deepEqual(order, []);
   release();
-  assert.equal(await serial(async () => order.length), 2);
-  assert.deepEqual(order, ["stuck done", "next ran"]);
+  assert.equal(await serial(async () => order.length), 1);
+  assert.deepEqual(order, ["stuck done"]);
 });
 
 // --- the HTTP server, in process, with a stand-in tool
