@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -39,6 +39,15 @@ test("a read opens once, syncs before each call, and creates a private cache fol
   assert.equal(await s.run(async () => "a"), "a");
   assert.equal(await s.run(async () => "b"), "b");
   assert.deepEqual(s.calls, { init: 1, download: 1, sync: 2, shutdown: 0 });
+  assert.equal(statSync(s.budget.dataDir).mode & 0o777, 0o700);
+  s.done();
+});
+
+test("an existing cache folder open to others is made private", async () => {
+  const s = setup();
+  mkdirSync(s.budget.dataDir);
+  chmodSync(s.budget.dataDir, 0o755);
+  await s.run(async () => "a");
   assert.equal(statSync(s.budget.dataDir).mode & 0o777, 0o700);
   s.done();
 });

@@ -1,6 +1,6 @@
 // The MCP server around one Actual budget: every tool, resource and prompt, and the one path every call takes
 // (queue, open, sync, run, sync after a write). Takes the api as a parameter, so tests pass a fake one.
-import { mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { explainError } from "./auth.js";
 import { oneAtATime } from "./http.js";
@@ -31,6 +31,7 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
     (ready ??= (async () => {
       // The decrypted budget lives here: private to this user.
       mkdirSync(budget.dataDir, { recursive: true, mode: 0o700 });
+      chmodSync(budget.dataDir, 0o700); // mode only applies when mkdir creates it; an existing folder may be open
       await api.init({ dataDir: budget.dataDir, verbose: false, serverURL: budget.serverURL, ...login.auth });
       await api.downloadBudget(budget.syncId, budget.encryptionPassword ? { password: budget.encryptionPassword } : undefined);
     })().catch((e) => {
