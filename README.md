@@ -133,7 +133,7 @@ The unscoped `actual-budget-mcp` on npm is a different project. Straight from Gi
 MCP clients that read the [MCP registry](https://registry.modelcontextprotocol.io) find it as `io.github.EllaMaxine/actual-budget-mcp`.
 Each [release](https://github.com/EllaMaxine/actual-budget-mcp/releases) names the `@actual-app/api` version it pins, which should match your Actual server's version.
 
-Pins `@actual-app/api` 26.12.0 and its direct dependencies exactly; a clone with `npm ci` also pins every transitive one (`npm-shrinkwrap.json`). Needs Node 22 or later.
+Pins `@actual-app/api` 26.12.0 and its direct dependencies exactly; a clone with `npm ci` also pins every transitive one (`package-lock.json`, not published: a shrinkwrap made npm compile `better-sqlite3` instead of using its prebuilt binary). Needs Node 22 or later.
 
 `node check.mjs` (with the variables set) calls every read tool and prints counts and yes/no checks, never values: to compare with Actual, and to cross-check the tools against `actual_snapshot`.
 It always runs the server with `ACTUAL_READ_ONLY=1`, so it cannot write to the budget.
