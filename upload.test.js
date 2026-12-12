@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { holdUpload, localDay } from "./upload.js";
@@ -28,4 +28,15 @@ test("the local copy of this budget is marked uploaded today, so opening it star
 test("no data folder yet is nothing to do; the day is the library's yyyy-MM-dd in local time", () => {
   assert.equal(holdUpload(join(tmpdir(), "abm-upload-missing-folder"), "s"), 0);
   assert.equal(localDay(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
+});
+
+test("a budget folder that is a symlink is marked too: the library follows it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "abm-upload-"));
+  const elsewhere = mkdtempSync(join(tmpdir(), "abm-upload-target-"));
+  budget(elsewhere, "real", { id: "linked", groupId: "sync-1", lastUploaded: "2026-12-01" });
+  symlinkSync(join(elsewhere, "real"), join(dir, "linked"));
+  assert.equal(holdUpload(dir, "sync-1", "2026-12-12"), 1);
+  assert.equal(read(elsewhere, "real").lastUploaded, "2026-12-12");
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(elsewhere, { recursive: true, force: true });
 });

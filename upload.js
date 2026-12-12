@@ -18,12 +18,12 @@ export function holdUpload(dataDir, syncId, today = localDay(new Date())) {
   let changed = 0;
   let dirs;
   try {
-    dirs = readdirSync(dataDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+    dirs = readdirSync(dataDir); // not only real folders: the library follows a symlinked budget folder too
   } catch {
     return 0; // no data folder yet: a first download sets lastUploaded itself
   }
   for (const d of dirs) {
-    const file = join(dataDir, d.name, "metadata.json");
+    const file = join(dataDir, d, "metadata.json");
     try {
       const meta = JSON.parse(readFileSync(file, "utf8"));
       if (meta?.groupId !== syncId || meta.lastUploaded === today) continue;

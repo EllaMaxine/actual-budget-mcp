@@ -85,10 +85,39 @@ test("a key refused at login says to replace it; one refused after login names w
   const later = setup({ failSync: [2], syncError: coded('We had an unknown problem opening "0436cc0f".', "unauthorized") });
   assert.equal(await later.run(async () => "ok"), "ok");
   const e = await later.run(async () => "x").catch((x) => x);
-  assert.match(e.message, /^Actual accepted the API key at login but refused it later: the key was deleted \(revoked in Settings, or by a change of the server password or of its OpenID setting, which deletes every key\), or the budget it is for was deleted/);
+  assert.match(e.message, /^Actual accepted the API key at login but refused it later: the key was deleted \(in Settings; switching the server's OpenID setting deletes every key/);
   assert.match(e.message, /ACTUAL_SYNC_ID.*ACTUAL_API_KEY.*restart this server: it keeps the key it started with.*Actual's reason: unauthorized$/);
   assert.doesNotMatch(e.message, /unknown problem/);
   later.done();
+});
+
+test("parallel calls refused after login all say so, even when the next open has already started", async () => {
+  const s = setup();
+  let opens = 0;
+  // later opens log in slowly, so the next queued open is still between its start and init when the answer is written
+  s.api.init = async () => {
+    if (++opens > 1) await new Promise((r) => setTimeout(r, 20));
+  };
+  s.api.downloadBudget = async () => {
+    throw coded('We had an unknown problem opening "local-id".', "unauthorized");
+  };
+  const answers = await Promise.all([1, 2, 3].map(() => s.run(async () => "x").catch((e) => e.message)));
+  for (const a of answers) assert.match(a, /^Actual accepted the API key at login but refused it later/);
+  s.done();
+});
+
+test("a refusal after login, then a retry refused at login, reads as refused at login", async () => {
+  const s = setup();
+  let opens = 0;
+  s.api.init = async () => {
+    if (++opens === 2) throw coded("Authentication failed: invalid or expired session token", "token-expired");
+  };
+  s.api.downloadBudget = async () => {
+    throw coded('We had an unknown problem opening "local-id".', "unauthorized");
+  };
+  await assert.rejects(s.run(async () => "x"), /^Error: Actual accepted the API key at login/);
+  await assert.rejects(s.run(async () => "x"), /^Error: Actual refused the API key: create a new one/);
+  s.done();
 });
 
 test("a write syncs again only when it wrote something", async () => {
