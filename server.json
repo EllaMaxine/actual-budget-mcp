@@ -18,7 +18,7 @@
       "environmentVariables": [
         { "name": "ACTUAL_SERVER_URL", "description": "The Actual server's address", "isRequired": true },
         { "name": "ACTUAL_SYNC_ID", "description": "The budget's sync ID (Actual › Settings › Advanced)", "isRequired": true },
-        { "name": "ACTUAL_API_KEY", "description": "API key from Actual › Settings › Security (Actual 26.12+); or set ACTUAL_SESSION_TOKEN or ACTUAL_PASSWORD instead", "isSecret": true },
+        { "name": "ACTUAL_API_KEY", "description": "API key from Actual › Settings › General › Security (Actual 26.12+); or set ACTUAL_SESSION_TOKEN or ACTUAL_PASSWORD instead", "isSecret": true },
         { "name": "ACTUAL_SESSION_TOKEN", "description": "Session token, for a server that logs in with OpenID", "isSecret": true },
         { "name": "ACTUAL_PASSWORD", "description": "The server password", "isSecret": true },
         { "name": "ACTUAL_ENCRYPTION_PASSWORD", "description": "Only for an end-to-end encrypted budget", "isSecret": true },

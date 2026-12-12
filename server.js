@@ -27,9 +27,11 @@ const NOTHING_WRITTEN = new Set(["preview", "unchanged", "not_written"]);
 // budget: {dataDir, serverURL, syncId, encryptionPassword}; login: from pickLogin. Returns {buildServer, run, stop}.
 export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }) {
   let ready; // the first call opens the budget; a failed start is retried by the next call
+  let loggedIn = false; // api.init accepted the login in the current open: a refusal after it is not a mistyped credential
   let stopping = false; // set by stop(): calls queued after it are refused, not run on a closed budget
   const open = () =>
     (ready ??= (async () => {
+      loggedIn = false;
       // The decrypted budget lives here: private to this user.
       mkdirSync(budget.dataDir, { recursive: true, mode: 0o700 });
       try {
@@ -38,6 +40,7 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
         console.error(`Could not make ${budget.dataDir} private (${e.code ?? e.message}); using it as it is.`);
       }
       await api.init({ dataDir: budget.dataDir, verbose: false, serverURL: budget.serverURL, ...login.auth });
+      loggedIn = true;
       await api.downloadBudget(budget.syncId, budget.encryptionPassword ? { password: budget.encryptionPassword } : undefined);
     })().catch((e) => {
       ready = undefined;
@@ -50,7 +53,7 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
   const serial = oneAtATime(timeoutMs);
   const failure = (e, write) => {
     if (e?.name === "AbortError") return "Cancelled by the client before it ran; nothing was read or written.";
-    if (e?.name !== "TimeoutError") return explainError(login.method, e);
+    if (e?.name !== "TimeoutError") return explainError(login.method, e, { loggedIn });
     return `No answer within ${timeoutMs / 1000} s: Actual's server or the sync is not responding, or an earlier call still is.` +
       (e.notRun ? " It was not run; nothing was read or written. Try again later."
         : write ? " A write may still be applied when it finishes: read it back before trying again." : " Try again later.");

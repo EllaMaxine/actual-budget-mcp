@@ -24,7 +24,7 @@ const err = (message, code) => Object.assign(new Error(message), { code });
 
 test("auth refusals name the method and the fix, and keep Actual's message", () => {
   const m = "Authentication failed: invalid or expired session token";
-  assert.equal(explainError("API key", err(m, "token-expired")), `Actual refused the API key: create a new one in Actual › Settings › Security › API keys and update ACTUAL_API_KEY in your MCP client's config for this server. Actual said: ${m}`);
+  assert.equal(explainError("API key", err(m, "token-expired")), `Actual refused the API key: create a new one in Actual › Settings › General › Security › API keys and update ACTUAL_API_KEY in your MCP client's config for this server. Actual said: ${m}`);
   assert.match(explainError("session token", err(m, "token-expired")), /^Actual refused the session token: it may have expired; .*ACTUAL_SESSION_TOKEN.*Actual said: Authentication failed/);
   const p = explainError("password", err("Authentication failed: invalid-password", "invalid-password"));
   assert.match(p, /^Actual refused the password: .*ACTUAL_PASSWORD.*only accepts an API key or a session token\. Actual said: Authentication failed: invalid-password$/);
@@ -52,4 +52,18 @@ test("Could not get remote files reads as a scope problem for the method", () =>
   assert.equal(explainError("API key", e), "Actual refused the budget list for the API key: it may belong to another budget or have been revoked; check ACTUAL_SYNC_ID or create a key for this budget. Actual said: Could not get remote files");
   assert.match(explainError("session token", e), /^Actual refused the budget list for the session token: .*Actual said: Could not get remote files$/);
   assert.match(explainError("password", e), /^Actual refused the budget list for the password: /);
+});
+
+test("after a login Actual accepted, a refusal names what ends a working credential and quotes the reason code", () => {
+  const e = err('We had an unknown problem opening "0436cc0f".', "unauthorized");
+  const later = { loggedIn: true };
+  assert.equal(explainError("API key", e, later), "Actual accepted the API key at login but refused it later: the key was deleted or revoked, or the budget it is for was deleted, uploaded again or is no longer open to your user. Check in Actual that the budget with ACTUAL_SYNC_ID still exists, then create a key for it in Actual › Settings › General › Security › API keys and update ACTUAL_API_KEY in your MCP client's config for this server. Actual's reason: unauthorized");
+  assert.match(explainError("session token", err("x", "token-expired"), later), /^Actual accepted the session token at login but refused it later: .*ACTUAL_SESSION_TOKEN.*Actual's reason: token-expired$/);
+  assert.match(explainError("password", err("x", "unauthorized"), later), /^Actual accepted the password at login but refused it later: .*restart this server.*Actual's reason: unauthorized$/);
+  // without a code, the library's own auth wording is quoted as it is
+  assert.match(explainError("API key", "Authentication failed: unauthorized", later), /Actual's reason: Authentication failed: unauthorized$/);
+  // not an auth refusal: unchanged after login too
+  assert.equal(explainError("API key", err("network down", "network-failure"), later), "network down");
+  // without loggedIn, the refusal reads as before
+  assert.match(explainError("API key", e), /^Actual refused the API key: create a new one/);
 });

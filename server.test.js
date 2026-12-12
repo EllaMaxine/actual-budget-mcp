@@ -10,19 +10,20 @@ import { makeServer } from "./server.js";
 const login = { method: "API key", auth: { sessionToken: "k" } };
 
 // A fake api that counts what the pipeline does. failInit: how many opens fail first; failSync: which sync calls throw (1-based).
-function setup({ failInit = 0, failSync = [], timeoutMs, readOnly = false } = {}) {
+// initError, syncError: what they throw instead of a plain Error.
+function setup({ failInit = 0, failSync = [], initError, syncError, timeoutMs, readOnly = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "abm-server-"));
   const calls = { init: 0, download: 0, sync: 0, shutdown: 0 };
   const api = {
     calls,
     init: async () => {
       calls.init++;
-      if (failInit-- > 0) throw new Error("server offline");
+      if (failInit-- > 0) throw initError ?? new Error("server offline");
     },
     downloadBudget: async () => void calls.download++,
     sync: async () => {
       calls.sync++;
-      if (failSync.includes(calls.sync)) throw new Error("network down");
+      if (failSync.includes(calls.sync)) throw syncError ?? new Error("network down");
     },
     shutdown: async () => void calls.shutdown++,
     getAccounts: async () => [],
@@ -58,6 +59,23 @@ test("a failed open is retried by the next call", async () => {
   assert.equal(await s.run(async () => "ok"), "ok");
   assert.equal(s.calls.init, 2);
   s.done();
+});
+
+const coded = (message, code) => Object.assign(new Error(message), { code });
+
+test("a key refused at login says to replace it; one refused after login names what ends a key that worked", async () => {
+  const atLogin = setup({ failInit: 1, initError: coded("Authentication failed: invalid or expired session token", "token-expired") });
+  await assert.rejects(atLogin.run(async () => "x"), /^Error: Actual refused the API key: create a new one/);
+  atLogin.done();
+
+  // Actual's text for a sync refused with "unauthorized" (getSyncError's fallback), as seen with a revoked key
+  const later = setup({ failSync: [2], syncError: coded('We had an unknown problem opening "0436cc0f".', "unauthorized") });
+  assert.equal(await later.run(async () => "ok"), "ok");
+  const e = await later.run(async () => "x").catch((x) => x);
+  assert.match(e.message, /^Actual accepted the API key at login but refused it later: the key was deleted or revoked, or the budget it is for was deleted/);
+  assert.match(e.message, /ACTUAL_SYNC_ID.*ACTUAL_API_KEY.*Actual's reason: unauthorized$/);
+  assert.doesNotMatch(e.message, /unknown problem/);
+  later.done();
 });
 
 test("a write syncs again only when it wrote something", async () => {
