@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -10,19 +10,20 @@ import { makeServer } from "./server.js";
 const login = { method: "API key", auth: { sessionToken: "k" } };
 
 // A fake api that counts what the pipeline does. failInit: how many opens fail first; failSync: which sync calls throw (1-based).
-function setup({ failInit = 0, failSync = [], timeoutMs, readOnly = false } = {}) {
+// initError, syncError: what they throw instead of a plain Error.
+function setup({ failInit = 0, failSync = [], initError, syncError, timeoutMs, readOnly = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "abm-server-"));
   const calls = { init: 0, download: 0, sync: 0, shutdown: 0 };
   const api = {
     calls,
     init: async () => {
       calls.init++;
-      if (failInit-- > 0) throw new Error("server offline");
+      if (failInit-- > 0) throw initError ?? new Error("server offline");
     },
     downloadBudget: async () => void calls.download++,
     sync: async () => {
       calls.sync++;
-      if (failSync.includes(calls.sync)) throw new Error("network down");
+      if (failSync.includes(calls.sync)) throw syncError ?? new Error("network down");
     },
     shutdown: async () => void calls.shutdown++,
     getAccounts: async () => [],
@@ -43,6 +44,19 @@ test("a read opens once, syncs before each call, and creates a private cache fol
   s.done();
 });
 
+test("opening marks the local copy uploaded today before the library loads it", async () => {
+  const s = setup();
+  mkdirSync(join(s.budget.dataDir, "local-id"), { recursive: true });
+  const file = join(s.budget.dataDir, "local-id", "metadata.json");
+  writeFileSync(file, JSON.stringify({ id: "local-id", groupId: s.budget.syncId, lastUploaded: "2020-01-01" }));
+  let seen;
+  s.api.downloadBudget = async () => void (seen = JSON.parse(readFileSync(file, "utf8")).lastUploaded);
+  await s.run(async () => "ok");
+  assert.notEqual(seen, "2020-01-01");
+  assert.match(seen, /^\d{4}-\d{2}-\d{2}$/);
+  s.done();
+});
+
 test("an existing cache folder open to others is made private", async () => {
   const s = setup();
   mkdirSync(s.budget.dataDir);
@@ -58,6 +72,23 @@ test("a failed open is retried by the next call", async () => {
   assert.equal(await s.run(async () => "ok"), "ok");
   assert.equal(s.calls.init, 2);
   s.done();
+});
+
+const coded = (message, code) => Object.assign(new Error(message), { code });
+
+test("a key refused at login says to replace it; one refused after login names what ends a key that worked", async () => {
+  const atLogin = setup({ failInit: 1, initError: coded("Authentication failed: invalid or expired session token", "token-expired") });
+  await assert.rejects(atLogin.run(async () => "x"), /^Error: Actual refused the API key: create a new one/);
+  atLogin.done();
+
+  // Actual's text for a sync refused with "unauthorized" (getSyncError's fallback), as seen with a revoked key
+  const later = setup({ failSync: [2], syncError: coded('We had an unknown problem opening "0436cc0f".', "unauthorized") });
+  assert.equal(await later.run(async () => "ok"), "ok");
+  const e = await later.run(async () => "x").catch((x) => x);
+  assert.match(e.message, /^Actual accepted the API key at login but refused it later: the key was deleted \(revoked in Settings, or by a change of the server password or of its OpenID setting, which deletes every key\), or the budget it is for was deleted/);
+  assert.match(e.message, /ACTUAL_SYNC_ID.*ACTUAL_API_KEY.*restart this server: it keeps the key it started with.*Actual's reason: unauthorized$/);
+  assert.doesNotMatch(e.message, /unknown problem/);
+  later.done();
 });
 
 test("a write syncs again only when it wrote something", async () => {
