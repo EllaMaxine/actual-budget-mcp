@@ -3,6 +3,7 @@
 import { chmodSync, mkdirSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { explainError } from "./auth.js";
+import { holdUpload } from "./upload.js";
 import { oneAtATime } from "./http.js";
 import { snapshot } from "./snapshot.js";
 import { RESOURCES } from "./resources.js";
@@ -41,6 +42,7 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
       }
       await api.init({ dataDir: budget.dataDir, verbose: false, serverURL: budget.serverURL, ...login.auth });
       loggedIn = true;
+      holdUpload(budget.dataDir, budget.syncId); // no full-file upload: it would drop an API key (upload.js)
       await api.downloadBudget(budget.syncId, budget.encryptionPassword ? { password: budget.encryptionPassword } : undefined);
     })().catch((e) => {
       ready = undefined;

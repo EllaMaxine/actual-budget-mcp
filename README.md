@@ -2,7 +2,7 @@
 
 A small MCP server (stdio, or HTTP with a bearer token) for an [Actual Budget](https://actualbudget.org) file, through `@actual-app/api`: read tools, and write tools
 that preview first (switched off with `ACTUAL_READ_ONLY=1`).
-The budget is cached in `~/.cache/actual-budget-mcp` (or `ACTUAL_DATA_DIR`) and synced before every answer. Every tool answers one JSON text block.
+The budget is cached in `~/.cache/actual-budget-mcp` (or `ACTUAL_DATA_DIR`) and synced before every answer. It never uploads the whole budget file (changes reach the server as sync messages): Actual's server refuses an API key for that upload, and the library would then drop the key, so every later sync failed as "unauthorized" once the cached copy was a week old. Every tool answers one JSON text block.
 
 ## Tools
 

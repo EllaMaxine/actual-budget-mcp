@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -41,6 +41,19 @@ test("a read opens once, syncs before each call, and creates a private cache fol
   assert.equal(await s.run(async () => "b"), "b");
   assert.deepEqual(s.calls, { init: 1, download: 1, sync: 2, shutdown: 0 });
   assert.equal(statSync(s.budget.dataDir).mode & 0o777, 0o700);
+  s.done();
+});
+
+test("opening marks the local copy uploaded today before the library loads it", async () => {
+  const s = setup();
+  mkdirSync(join(s.budget.dataDir, "local-id"), { recursive: true });
+  const file = join(s.budget.dataDir, "local-id", "metadata.json");
+  writeFileSync(file, JSON.stringify({ id: "local-id", groupId: s.budget.syncId, lastUploaded: "2020-01-01" }));
+  let seen;
+  s.api.downloadBudget = async () => void (seen = JSON.parse(readFileSync(file, "utf8")).lastUploaded);
+  await s.run(async () => "ok");
+  assert.notEqual(seen, "2020-01-01");
+  assert.match(seen, /^\d{4}-\d{2}-\d{2}$/);
   s.done();
 });
 

@@ -25,6 +25,7 @@
     "server.js",
     "http.js",
     "auth.js",
+    "upload.js",
     "writes.js",
     "common.js",
     "accounts.js",
