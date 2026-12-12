@@ -73,7 +73,7 @@ test("a key refused at login says to replace it; one refused after login names w
   assert.equal(await later.run(async () => "ok"), "ok");
   const e = await later.run(async () => "x").catch((x) => x);
   assert.match(e.message, /^Actual accepted the API key at login but refused it later: the key was deleted \(revoked in Settings, or by a change of the server password or of its OpenID setting, which deletes every key\), or the budget it is for was deleted/);
-  assert.match(e.message, /ACTUAL_SYNC_ID.*ACTUAL_API_KEY.*Actual's reason: unauthorized$/);
+  assert.match(e.message, /ACTUAL_SYNC_ID.*ACTUAL_API_KEY.*restart this server: it keeps the key it started with.*Actual's reason: unauthorized$/);
   assert.doesNotMatch(e.message, /unknown problem/);
   later.done();
 });

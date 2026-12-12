@@ -37,8 +37,8 @@ const AUTH_TEXT = /^Authentication failed: (invalid or expired session token|inv
 // is left is a credential ended since, or a budget it no longer reaches. Actual's message then is a generic "We had an
 // unknown problem opening ..." around the reason code, so the code is what the text quotes.
 const LATER = {
-  "API key": `the key was deleted (revoked in Settings, or by a change of the server password or of its OpenID setting, which deletes every key), or the budget it is for was deleted, uploaded again or is no longer open to your user. Check in Actual that the budget with ACTUAL_SYNC_ID still exists, then create a key for it in Actual › Settings › General › Security › API keys and ${WHERE.replace("the variable", "ACTUAL_API_KEY")}`,
-  "session token": `the session ended (logged out, expired, or the password changed), or the account lost access to this budget. Log in to Actual again, copy the new session token and ${WHERE.replace("the variable", "ACTUAL_SESSION_TOKEN")}`,
+  "API key": `the key was deleted (revoked in Settings, or by a change of the server password or of its OpenID setting, which deletes every key), or the budget it is for was deleted, uploaded again or is no longer open to your user. Check in Actual that the budget with ACTUAL_SYNC_ID still exists, then create a key for it in Actual › Settings › General › Security › API keys and ${WHERE.replace("the variable", "ACTUAL_API_KEY")}. If you already did, restart this server: it keeps the key it started with`,
+  "session token": `the session ended (logged out, expired, or the password changed), or the account lost access to this budget. Log in to Actual again, copy the new session token and ${WHERE.replace("the variable", "ACTUAL_SESSION_TOKEN")}. If you already did, restart this server: it keeps the token it started with`,
   password: "the session ended on the server (the password changed, or it was logged out), or this user lost access to the budget. Check ACTUAL_PASSWORD and the budget's access in Actual, then restart this server so it logs in again",
 };
 const REMOTE_FILES = "Could not get remote files"; // download-budget: the server refused the file list
