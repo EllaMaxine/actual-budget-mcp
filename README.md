@@ -2,7 +2,8 @@
 
 A small MCP server (stdio, or HTTP with a bearer token) for an [Actual Budget](https://actualbudget.org) file, through `@actual-app/api`: read tools, and write tools
 that preview first (switched off with `ACTUAL_READ_ONLY=1`).
-The budget is cached in `~/.cache/actual-budget-mcp` (or `ACTUAL_DATA_DIR`) and synced before every answer. It never uploads the whole budget file (changes reach the server as sync messages): Actual's server refuses an API key for that upload, and the library would then drop the key, so every later sync failed as "unauthorized" once the cached copy was a week old. Every tool answers one JSON text block.
+The budget is cached in `~/.cache/actual-budget-mcp` (or `ACTUAL_DATA_DIR`) and synced before every answer. Every tool answers one JSON text block.
+It never uploads the whole budget file (changes reach the server as sync messages): Actual's server refuses an API key for that upload, and the library would then drop the key, so every later sync failed as "unauthorized" once the cached copy was a week old.
 
 ## Tools
 
@@ -99,7 +100,7 @@ budgeted amounts, as one JSON object (contract version 1). Transactions are up t
 
 One of the three logins is required. If several are set, the first in the order API key, session token, password is used and one line on stderr names it (never the value).
 
-Missing variables make it exit 1 and name what is missing. When Actual refuses the login, the tool answers `isError` with the method, the fix and Actual's own message. A login Actual accepted when the budget was opened and refused later (a key revoked or deleted, a session ended, the budget deleted, uploaded again or no longer open to that user) says so, with the checks for that case and Actual's reason code instead of its generic "unknown problem opening" text.
+Missing variables make it exit 1 and name what is missing. When Actual refuses the login, the tool answers `isError` with the method, the fix and Actual's own message. A login Actual accepted when the budget was opened and refused later (a key deleted, a session ended, the budget deleted or no longer open to that user, the user disabled) says so, with the checks for that case and Actual's reason code instead of its generic "unknown problem opening" text.
 
 ## HTTP
 

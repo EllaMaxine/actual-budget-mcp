@@ -46,6 +46,8 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
       await api.downloadBudget(budget.syncId, budget.encryptionPassword ? { password: budget.encryptionPassword } : undefined);
     })().catch((e) => {
       ready = undefined;
+      // read by failure() later, when a queued call's open may already have reset loggedIn
+      if (e && typeof e === "object") e.loggedIn = loggedIn;
       throw e;
     }));
 
@@ -55,7 +57,7 @@ export function makeServer({ api, budget, login, readOnly, timeoutMs = 120_000 }
   const serial = oneAtATime(timeoutMs);
   const failure = (e, write) => {
     if (e?.name === "AbortError") return "Cancelled by the client before it ran; nothing was read or written.";
-    if (e?.name !== "TimeoutError") return explainError(login.method, e, { loggedIn });
+    if (e?.name !== "TimeoutError") return explainError(login.method, e, { loggedIn: e?.loggedIn ?? loggedIn });
     return `No answer within ${timeoutMs / 1000} s: Actual's server or the sync is not responding, or an earlier call still is.` +
       (e.notRun ? " It was not run; nothing was read or written. Try again later."
         : write ? " A write may still be applied when it finishes: read it back before trying again." : " Try again later.");
